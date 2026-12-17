@@ -7,6 +7,20 @@ KWCAG 2.2 및 WCAG 2.1 AA 기반 웹 접근성 자동·반자동 점검 도구 (
 
 Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 auditor를 공유 실행하며, 모든 점검 결과를 표준 `Issue` 스키마로 통합해 JSON·Markdown·단일 파일 HTML 리포트로 출력합니다.
 
+## 기존 도구(`axe-core` / `Lighthouse`)와 무엇이 다른가?
+
+일반 WCAG 자동 점검 도구는 정적 DOM 규칙 중심으로 동작해 국내 **KWCAG 2.2 품질인증 심사**에서 실제로 문제가 되는 동적·시각·교차 페이지 항목을 놓치거나 `incomplete`로 보류하는 경우가 많습니다. `kwcag-a11y-audit`은 그 빈틈을 자동화합니다.
+
+| 점검 영역 | 일반 `axe-core` / `Lighthouse` | `kwcag-a11y-audit` |
+|---|---|---|
+| 배경 이미지·그라디언트·`:focus` 명도 대비 | `incomplete`(수동 확인 보류) | 3-스크린샷 픽셀 차분 실측 (`contrast`) |
+| 실제 키보드 초점 이동·포커스링·트랩 | 정적 속성 위주 | 실제 `Tab`/`Enter`/`ArrowDown`/`Esc` 입력 검증 (`keyboard-focus`) |
+| 조작영역 크기 (KWCAG 12-1) | 미지원 또는 단순 박스 | PC 대각선 6mm(22.68px) + 모바일 24×24px, 숨김 input의 `<label>`/`::before` 측정 (`target-size`) |
+| 국내 심사 특화 DOM·표·상태·새 창 | 미지원 | 숨김 `<caption>`, 활성 탭/STEP 상태, CSS로 증발한 새 창 안내, `readonly` 달력 (`kwcag-dom`) |
+| 페이지 간 `<title>` 고유성 | 단일 페이지 단위 | 스위트 전체 URL 교차 비교 (`heading-title` `postSuite`) |
+| HTML 문법 오류 (KWCAG 4.1.1) | 미지원 | `vnu-jar` 4대 오류 분류 + 비인쇄 제어문자 + 런타임 중복 ID (`markup`) |
+| 레거시·운영 사이트 CI 적용 | 상태 변경 위험 / 기존 결함 노이즈 | 인증 후 **Read-Only Guard** + 신규 결함만 차단하는 **Baseline CI Gate** |
+
 ## 주요 특징
 
 - **단발 URL 즉시 점검 & 설정 기반 배치 점검** 모두 지원
