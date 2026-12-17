@@ -169,12 +169,18 @@ function formatHtml(suiteResult) {
       --muted: #475569;
       --border: #cbd5e1;
       --accent: #1d4ed8;
-      --defect-bg: #fee2e2;
-      --defect-fg: #991b1b;
-      --review-bg: #fef3c7;
-      --review-fg: #92400e;
-      --info-bg: #e0f2fe;
-      --info-fg: #075985;
+      --defect-bg: #fef2f2;
+      --defect-badge-bg: #fee2e2;
+      --defect-border: #dc2626;
+      --defect-fg: #b91c1c;
+      --review-bg: #fefce8;
+      --review-badge-bg: #fef08a;
+      --review-border: #eab308;
+      --review-fg: #854d0e;
+      --info-bg: #f0f9ff;
+      --info-badge-bg: #e0f2fe;
+      --info-border: #0284c7;
+      --info-fg: #0369a1;
       --ok-bg: #dcfce7;
       --ok-fg: #166534;
     }
@@ -225,8 +231,11 @@ function formatHtml(suiteResult) {
     }
     .card-label { font-size: 0.82rem; color: var(--muted); }
     .card-value { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
+    .card-defect { background: var(--defect-bg); border-left: 4px solid var(--defect-border); }
     .card-defect .card-value { color: var(--defect-fg); }
+    .card-review { background: var(--review-bg); border-left: 4px solid var(--review-border); }
     .card-review .card-value { color: var(--review-fg); }
+    .card-info { background: var(--info-bg); border-left: 4px solid var(--info-border); }
     .card-info .card-value { color: var(--info-fg); }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -250,10 +259,10 @@ function formatHtml(suiteResult) {
       font-weight: 700;
       white-space: nowrap;
     }
-    .badge-defect { background: var(--defect-bg); color: var(--defect-fg); }
-    .badge-review { background: var(--review-bg); color: var(--review-fg); }
-    .badge-info { background: var(--info-bg); color: var(--info-fg); }
-    .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge-defect { background: var(--defect-badge-bg); color: var(--defect-fg); border: 1px solid #fca5a5; }
+    .badge-review { background: var(--review-badge-bg); color: var(--review-fg); border: 1px solid #facc15; }
+    .badge-info { background: var(--info-badge-bg); color: var(--info-fg); border: 1px solid #7dd3fc; }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid #86efac; }
     .filters {
       display: flex;
       flex-wrap: wrap;
