@@ -343,6 +343,12 @@ function formatMarkupMessage(rawMessage) {
   if ((match = m.match(/^Attribute\s+[“"']([^”"']+)[”"']\s+not allowed on element\s+[“"']([^”"']+)[”"']/i))) {
     return `<${match[2]}> 요소에서 허용되지 않는 속성("${match[1]}")입니다.`;
   }
+  if ((match = m.match(/^[“"']([^”"']+)[”"']\s+start tag in table body/i))) {
+    return `<tbody> 내부에 <tr> 없이 <${match[1]}> 시작 태그가 직접 선언되었습니다.`;
+  }
+  if ((match = m.match(/^Start tag\s+[“"']([^”"']+)[”"']\s+seen in\s+[“"']([^”"']+)[”"']/i))) {
+    return `<${match[2]}> 내부의 허용되지 않는 위치에 <${match[1]}> 시작 태그가 선언되었습니다.`;
+  }
   if ((match = m.match(/^Bad value\s+[“"']([^”"']*)[”"']\s+for attribute\s+[“"']([^”"']+)[”"']\s+on element\s+[“"']([^”"']+)[”"']/i))) {
     return `<${match[3]}> 요소의 "${match[2]}" 속성 값("${match[1]}")이 올바르지 않습니다.`;
   }

@@ -70,6 +70,10 @@ describe('pure auditor analysis helpers', () => {
       formatMarkupMessage('Style rule “.box” not allowed outside an “@scope” rule in a “style” element in “body”.'),
       /스타일 규칙\("\.box"\)/
     );
+    assert.match(
+      formatMarkupMessage('“td” start tag in table body.'),
+      /<tbody> 내부에 <tr> 없이 <td>/
+    );
 
     const ctrl = findControlChars('<div>ok\u0007bad</div>');
     assert.equal(ctrl.length, 1);
