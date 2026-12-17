@@ -253,6 +253,7 @@ function formatHtml(suiteResult) {
       border-radius: 6px;
       padding: 14px;
       background: #f8fafc;
+      min-width: 0;
     }
     .card-label { font-size: 0.82rem; color: var(--muted); }
     .card-value { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
@@ -262,10 +263,10 @@ function formatHtml(suiteResult) {
     .card-review .card-value { color: var(--review-fg); }
     .card-info { background: var(--info-bg); border-left: 4px solid var(--info-border); }
     .card-info .card-value { color: var(--info-fg); }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     caption { text-align: left; font-weight: 600; margin-bottom: 8px; color: var(--muted); }
-    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
     th { background: #f1f5f9; font-weight: 600; }
     td.num, th.num { text-align: right; white-space: nowrap; }
     code {
@@ -295,18 +296,60 @@ function formatHtml(suiteResult) {
       align-items: flex-end;
       margin-bottom: 14px;
     }
-    .filter-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+    .filter-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; min-width: 0; }
     .filter-field select, .filter-field input {
       padding: 6px 10px;
       border: 1px solid var(--border);
       border-radius: 4px;
       font-size: 0.9rem;
       min-width: 150px;
+      max-width: 100%;
     }
     .filter-field input { min-width: 240px; }
     .filter-field select:focus, .filter-field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .result-count { font-size: 0.88rem; color: var(--muted); margin-bottom: 8px; }
-    .table-wrap { overflow-x: auto; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; min-width: 0; }
+    @media (max-width: 720px) {
+      header { padding: 16px; }
+      header h1 { font-size: 1.25rem; }
+      .meta-line { gap: 8px 14px; font-size: 0.82rem; }
+      main { padding: 12px; }
+      section { padding: 14px; margin-bottom: 14px; }
+      h2 { font-size: 1.08rem; }
+      .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .card { padding: 12px; }
+      .card-value { font-size: 1.35rem; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .filters { display: grid; grid-template-columns: 1fr; gap: 10px; }
+      .filter-field select, .filter-field input { width: 100%; min-width: 0; }
+      .issues-table thead { display: none; }
+      .issues-table, .issues-table tbody, .issues-table tr, .issues-table td { display: block; width: 100%; }
+      .issues-table tr {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+        background: #ffffff;
+      }
+      .issues-table td {
+        border: 0;
+        padding: 4px 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: baseline;
+      }
+      .issues-table td::before {
+        content: attr(data-label);
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 0.8rem;
+        min-width: 72px;
+        flex-shrink: 0;
+      }
+      .issues-table td.empty-row { display: block; text-align: center; }
+      .issues-table td.empty-row::before { content: none; }
+    }
   </style>
 </head>
 <body>
@@ -400,7 +443,7 @@ function formatHtml(suiteResult) {
       </div>
       <div id="issue-count" class="result-count" aria-live="polite"></div>
       <div class="table-wrap">
-        <table>
+        <table class="issues-table">
           <caption>필터링된 접근성 점검 이슈 상세 목록</caption>
           <thead>
             <tr>
@@ -489,7 +532,7 @@ function formatHtml(suiteResult) {
 
         countEl.textContent = '전체 ' + issues.length + '건 중 ' + filtered.length + '건 표시';
         if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7">조건에 맞는 이슈가 없습니다.</td></tr>';
+          tbody.innerHTML = '<tr><td class="empty-row" colspan="7">조건에 맞는 이슈가 없습니다.</td></tr>';
           return;
         }
         tbody.innerHTML = filtered.map((item) => {
@@ -497,13 +540,13 @@ function formatHtml(suiteResult) {
           const target = '<div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '');
           const label = sevLabels[item.severity] || item.severity;
           return '<tr>'
-            + '<td><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
-            + '<td><code>' + esc(item.auditor) + '</code></td>'
-            + '<td><code>' + esc(item.ruleId) + '</code></td>'
-            + '<td>' + kw + '</td>'
-            + '<td><code>' + esc(item.viewport) + '</code></td>'
-            + '<td>' + target + '</td>'
-            + '<td>' + esc(item.message) + '</td>'
+            + '<td data-label="심각도"><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
+            + '<td data-label="점검기"><code>' + esc(item.auditor) + '</code></td>'
+            + '<td data-label="규칙"><code>' + esc(item.ruleId) + '</code></td>'
+            + '<td data-label="KWCAG">' + kw + '</td>'
+            + '<td data-label="뷰포트"><code>' + esc(item.viewport) + '</code></td>'
+            + '<td data-label="대상">' + target + '</td>'
+            + '<td data-label="내용">' + esc(item.message) + '</td>'
             + '</tr>';
         }).join('');
       }
