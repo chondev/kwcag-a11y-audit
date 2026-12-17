@@ -149,6 +149,12 @@ function inspectActiveElementInPage() {
     return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a };
   }
 
+  function parseBoxShadowColors(boxShadow) {
+    if (!boxShadow || boxShadow === 'none') return [];
+    const matches = String(boxShadow).match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*[\d.]+)?\)/g) || [];
+    return matches.map(parseRgb).filter((c) => c && c.a > 0.1);
+  }
+
   function lum(c) {
     const lin = (v) => {
       const s = v / 255;
@@ -226,11 +232,22 @@ function inspectActiveElementInPage() {
   const selfHasIndicator = before ? hasVisualChange(before.self, afterSelf) : selfHasOutline;
 
   let outlineContrast = null;
-  if (selfHasOutline) {
+  if (selfHasOutline && afterSelf.outlineStyle !== 'auto') {
     const oc = parseRgb(afterSelf.outlineColor);
     const bg = effectiveBg(el.parentElement || el);
+    const shadowColors = parseBoxShadowColors(afterSelf.boxShadow);
+    const ratios = [];
     if (oc && oc.a > 0.1 && bg) {
-      outlineContrast = Math.round(contrast(oc, bg) * 100) / 100;
+      ratios.push(contrast(oc, bg));
+    }
+    // Dual-color focus ring (e.g. white box-shadow halo + colored outline on dark bg)
+    if (bg && shadowColors.length > 0) {
+      for (const sc of shadowColors) {
+        ratios.push(contrast(sc, bg));
+      }
+    }
+    if (ratios.length > 0) {
+      outlineContrast = Math.round(Math.max(...ratios) * 100) / 100;
     }
   }
 
@@ -271,6 +288,8 @@ function inspectActiveElementInPage() {
     outlineWidth: afterSelf.outlineWidth,
     outlineContrast,
     topDoc: Math.round(r.top + window.scrollY),
+    leftDoc: Math.round(r.left + window.scrollX),
+    rightDoc: Math.round(r.right + window.scrollX),
     rect: { w: Math.round(r.width), h: Math.round(r.height) },
   };
 }
@@ -282,8 +301,13 @@ async function scanTabTraversal(page, maxTabs = DEFAULT_MAX_TABS) {
   let tabCount = 0;
 
   await page.evaluate(() => {
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     window.scrollTo(0, 0);
+    const hadTabIndex = document.body.hasAttribute('tabindex');
+    const prevTabIndex = document.body.getAttribute('tabindex');
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus({ preventScroll: true });
+    if (hadTabIndex) document.body.setAttribute('tabindex', prevTabIndex);
+    else document.body.removeAttribute('tabindex');
   });
 
   for (let i = 0; i < maxTabs; i += 1) {
@@ -326,7 +350,10 @@ async function scanTabTraversal(page, maxTabs = DEFAULT_MAX_TABS) {
     }
 
     if (info.region === 'main' && !info.isFixed) {
-      if (prevMain && info.topDoc < prevMain.topDoc - 220) {
+      const movedToRightColumn = prevMain
+        && info.leftDoc >= prevMain.rightDoc - 40
+        && info.leftDoc >= prevMain.leftDoc + 150;
+      if (prevMain && info.topDoc < prevMain.topDoc - 220 && !movedToRightColumn) {
         issues.push({
           severity: 'review',
           category: 'order',
@@ -352,8 +379,13 @@ async function scanSkipNavWidths(page, widths = DEFAULT_SKIP_WIDTHS) {
       await page.setViewportSize({ width: w, height: 900 });
       await page.waitForTimeout(80);
       await page.evaluate(() => {
-        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         window.scrollTo(0, 0);
+        const hadTabIndex = document.body.hasAttribute('tabindex');
+        const prevTabIndex = document.body.getAttribute('tabindex');
+        document.body.setAttribute('tabindex', '-1');
+        document.body.focus({ preventScroll: true });
+        if (hadTabIndex) document.body.setAttribute('tabindex', prevTabIndex);
+        else document.body.removeAttribute('tabindex');
       });
 
       for (let idx = 1; idx <= 2; idx += 1) {
@@ -437,8 +469,13 @@ async function scanSkipNavWidths(page, widths = DEFAULT_SKIP_WIDTHS) {
         }
 
         await page.evaluate(() => {
-          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
           window.scrollTo(0, 0);
+          const hadTabIndex = document.body.hasAttribute('tabindex');
+          const prevTabIndex = document.body.getAttribute('tabindex');
+          document.body.setAttribute('tabindex', '-1');
+          document.body.focus({ preventScroll: true });
+          if (hadTabIndex) document.body.setAttribute('tabindex', prevTabIndex);
+          else document.body.removeAttribute('tabindex');
         });
         for (let k = 0; k < idx; k += 1) await page.keyboard.press('Tab');
       }

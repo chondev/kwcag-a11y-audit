@@ -47,7 +47,7 @@ describe('reporters', () => {
     });
 
     const md = formatMarkdown(suite);
-    assert.match(md, /# KWCAG 2\.2 Accessibility Audit Report/);
+    assert.match(md, /# KWCAG 2\.2 웹 접근성 점검 리포트/);
     assert.match(md, /Java runtime not available/);
     assert.match(md, /Button diagonal \\\| below threshold/);
     assert.match(md, /Duplicate title found/);

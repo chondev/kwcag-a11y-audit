@@ -3,6 +3,17 @@
 const AxeBuilder = require('@axe-core/playwright').default;
 const axeCore = require('axe-core');
 
+let axeKoRules = {};
+try {
+  axeKoRules = require('axe-core/locales/ko.json').rules || {};
+} catch (_) {
+  axeKoRules = {};
+}
+
+function localizedHelp(ruleId, fallbackHelp) {
+  return axeKoRules[ruleId]?.help || fallbackHelp;
+}
+
 const DEFAULT_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 const WCAG_TO_KWCAG = Object.freeze({
@@ -111,7 +122,7 @@ function toStandardIssues(results, { viewport = 'desktop', url = null } = {}) {
         viewport,
         url,
         selector,
-        message: `${v.help} (${v.id})`,
+        message: `${localizedHelp(v.id, v.help)} (${v.id})`,
         evidence: {
           impact: v.impact || null,
           helpUrl: v.helpUrl || null,
@@ -136,7 +147,7 @@ function toStandardIssues(results, { viewport = 'desktop', url = null } = {}) {
       viewport,
       url,
       selector: targets[0] || null,
-      message: `수동 확인 필요: ${inc.help} (${inc.id}, 대상 ${targets.length}건)`,
+      message: `수동 확인 필요: ${localizedHelp(inc.id, inc.help)} (${inc.id}, 대상 ${targets.length}건)`,
       evidence: {
         impact: inc.impact || null,
         helpUrl: inc.helpUrl || null,

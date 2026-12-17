@@ -43,7 +43,7 @@ function collectAllIssues(suiteResult) {
   for (const issue of suiteResult.suiteIssues || []) {
     out.push({
       scope: 'suite',
-      url: issue.url || '(suite)',
+      url: issue.url || '(전체 교차)',
       viewport: issue.viewport || 'all',
       severity: issue.severity,
       auditor: issue.auditor,
@@ -56,6 +56,37 @@ function collectAllIssues(suiteResult) {
     });
   }
   return out;
+}
+
+const EXECUTION_LABELS = Object.freeze({
+  COMPLETED: '완료',
+  PARTIAL: '부분 완료',
+  FAILED: '실패',
+  EMPTY: '대상 없음',
+});
+
+const EVALUATION_LABELS = Object.freeze({
+  NO_ISSUES: '이상 없음',
+  ISSUES_FOUND: '확정 결함 발견',
+  MANUAL_REVIEW_REQUIRED: '수동 확인 필요',
+  ISSUES_AND_MANUAL_REVIEW: '결함 및 수동 확인 필요',
+  NO_RESULTS: '결과 없음',
+});
+
+const VIEWPORT_LABELS = Object.freeze({
+  desktop: '데스크톱',
+  mobile: '모바일',
+  all: '전체',
+});
+
+const PREFLIGHT_STATUS_LABELS = Object.freeze({
+  ready: '준비됨',
+  skipped: '건너뜀',
+  unavailable: '미등록',
+});
+
+function formatViewport(vp) {
+  return VIEWPORT_LABELS[vp] ? `${VIEWPORT_LABELS[vp]}(${vp})` : String(vp || '-');
 }
 
 function formatHtml(suiteResult) {
@@ -72,12 +103,12 @@ function formatHtml(suiteResult) {
   const baselineSection = baselineDiff
     ? `
     <section aria-labelledby="sec-baseline">
-      <h2 id="sec-baseline">Baseline Diff</h2>
+      <h2 id="sec-baseline">기준선 비교 (Baseline Diff)</h2>
       <div class="cards">
-        <div class="card card-defect"><div class="card-label">New Defects</div><div class="card-value">${baselineDiff.summary?.newDefects ?? 0}</div></div>
-        <div class="card card-review"><div class="card-label">New Reviews</div><div class="card-value">${baselineDiff.summary?.newReviews ?? 0}</div></div>
-        <div class="card"><div class="card-label">Resolved</div><div class="card-value">${baselineDiff.summary?.resolvedTotal ?? 0}</div></div>
-        <div class="card"><div class="card-label">Unchanged</div><div class="card-value">${baselineDiff.summary?.unchangedTotal ?? 0}</div></div>
+        <div class="card card-defect"><div class="card-label">신규 확정 결함</div><div class="card-value">${baselineDiff.summary?.newDefects ?? 0}</div></div>
+        <div class="card card-review"><div class="card-label">신규 수동 확인</div><div class="card-value">${baselineDiff.summary?.newReviews ?? 0}</div></div>
+        <div class="card"><div class="card-label">해결된 이슈</div><div class="card-value">${baselineDiff.summary?.resolvedTotal ?? 0}</div></div>
+        <div class="card"><div class="card-label">유지된 이슈</div><div class="card-value">${baselineDiff.summary?.unchangedTotal ?? 0}</div></div>
       </div>
     </section>`
     : '';
@@ -85,7 +116,7 @@ function formatHtml(suiteResult) {
   const preflightRows = Object.entries(preflight)
     .filter(([, state]) => !state.ok)
     .map(([id, state]) => (
-      `<tr><td><code>${escapeHtml(id)}</code></td><td><code>${escapeHtml(state.status)}</code></td><td>${escapeHtml(state.reason)}</td></tr>`
+      `<tr><td><code>${escapeHtml(id)}</code></td><td>${escapeHtml(PREFLIGHT_STATUS_LABELS[state.status] || state.status)}</td><td>${escapeHtml(state.reason)}</td></tr>`
     ))
     .join('\n');
 
@@ -105,10 +136,10 @@ function formatHtml(suiteResult) {
   const pageRows = pages
     .map((p) => (
       `<tr>`
-      + `<td><code>${escapeHtml(p.viewport)}</code></td>`
+      + `<td>${escapeHtml(formatViewport(p.viewport))}</td>`
       + `<td>${escapeHtml(p.url)}</td>`
       + `<td>${escapeHtml(p.title || '-')}</td>`
-      + `<td><span class="badge badge-${p.status === 'ok' ? 'ok' : 'defect'}">${escapeHtml(p.status)}</span></td>`
+      + `<td><span class="badge badge-${p.status === 'ok' ? 'ok' : 'defect'}">${p.status === 'ok' ? '정상' : '오류'}</span></td>`
       + `<td class="num">${p.counts?.defect ?? 0}</td>`
       + `<td class="num">${p.counts?.review ?? 0}</td>`
       + `<td class="num">${p.counts?.info ?? 0}</td>`
@@ -121,7 +152,7 @@ function formatHtml(suiteResult) {
     .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
     .join('');
   const viewportOptions = viewportList
-    .map((vp) => `<option value="${escapeHtml(vp)}">${escapeHtml(vp)}</option>`)
+    .map((vp) => `<option value="${escapeHtml(vp)}">${escapeHtml(formatViewport(vp))}</option>`)
     .join('');
 
   return `<!DOCTYPE html>
@@ -129,7 +160,7 @@ function formatHtml(suiteResult) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KWCAG 2.2 Accessibility Audit Report</title>
+  <title>KWCAG 2.2 웹 접근성 점검 리포트</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -217,6 +248,7 @@ function formatHtml(suiteResult) {
       border-radius: 999px;
       font-size: 0.78rem;
       font-weight: 700;
+      white-space: nowrap;
     }
     .badge-defect { background: var(--defect-bg); color: var(--defect-fg); }
     .badge-review { background: var(--review-bg); color: var(--review-fg); }
@@ -246,24 +278,24 @@ function formatHtml(suiteResult) {
 <body>
   <a class="skip-link" href="#main-content">본문 바로가기</a>
   <header>
-    <h1>KWCAG 2.2 Accessibility Audit Report</h1>
+    <h1>KWCAG 2.2 웹 접근성 점검 리포트</h1>
     <div class="meta-line">
-      <span>Execution: <strong>${escapeHtml(suiteResult.executionStatus || 'UNKNOWN')}</strong></span>
-      <span>Evaluation: <strong>${escapeHtml(suiteResult.evaluationStatus || 'UNKNOWN')}</strong></span>
-      <span>Viewports: ${escapeHtml((meta.viewports || []).join(', ') || '-')}</span>
-      <span>Started: ${escapeHtml(meta.startedAt || '-')}</span>
-      <span>Elapsed: ${escapeHtml(String(meta.elapsedMs ?? 0))} ms</span>
+      <span>실행 상태: <strong>${escapeHtml(EXECUTION_LABELS[suiteResult.executionStatus] || suiteResult.executionStatus || '미확인')}</strong></span>
+      <span>평가 상태: <strong>${escapeHtml(EVALUATION_LABELS[suiteResult.evaluationStatus] || suiteResult.evaluationStatus || '미확인')}</strong></span>
+      <span>뷰포트: ${escapeHtml((meta.viewports || []).map(formatViewport).join(', ') || '-')}</span>
+      <span>시작 시각: ${escapeHtml(meta.startedAt || '-')}</span>
+      <span>소요 시간: ${escapeHtml(String(meta.elapsedMs ?? 0))} ms</span>
     </div>
   </header>
   <main id="main-content" tabindex="-1">
     <section aria-labelledby="sec-summary">
-      <h2 id="sec-summary">1. Summary</h2>
+      <h2 id="sec-summary">1. 점검 요약</h2>
       <div class="cards">
-        <div class="card"><div class="card-label">Pages (OK / Total)</div><div class="card-value">${summary.pagesOk ?? 0} / ${summary.pagesTotal ?? 0}</div></div>
-        <div class="card card-defect"><div class="card-label">Defects (defect)</div><div class="card-value">${summary.defect ?? 0}</div></div>
-        <div class="card card-review"><div class="card-label">Manual Review (review)</div><div class="card-value">${summary.review ?? 0}</div></div>
-        <div class="card card-info"><div class="card-label">Info (info)</div><div class="card-value">${summary.info ?? 0}</div></div>
-        <div class="card"><div class="card-label">Total Issues</div><div class="card-value">${summary.total ?? 0}</div></div>
+        <div class="card"><div class="card-label">점검 페이지 (정상 / 전체)</div><div class="card-value">${summary.pagesOk ?? 0} / ${summary.pagesTotal ?? 0}</div></div>
+        <div class="card card-defect"><div class="card-label">확정 결함 (defect)</div><div class="card-value">${summary.defect ?? 0}</div></div>
+        <div class="card card-review"><div class="card-label">수동 확인 (review)</div><div class="card-value">${summary.review ?? 0}</div></div>
+        <div class="card card-info"><div class="card-label">참고 (info)</div><div class="card-value">${summary.info ?? 0}</div></div>
+        <div class="card"><div class="card-label">전체 이슈</div><div class="card-value">${summary.total ?? 0}</div></div>
       </div>
     </section>
 
@@ -271,65 +303,65 @@ function formatHtml(suiteResult) {
 
     ${preflightRows ? `
     <section aria-labelledby="sec-preflight">
-      <h2 id="sec-preflight">2. Preflight Notices</h2>
+      <h2 id="sec-preflight">2. 사전 점검 안내</h2>
       <div class="table-wrap">
         <table>
-          <caption>사전 점검에서 제외되거나 건너뛴 auditor 목록</caption>
-          <thead><tr><th scope="col">Auditor</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
+          <caption>사전 점검에서 제외되거나 건너뛴 점검기 목록</caption>
+          <thead><tr><th scope="col">점검기</th><th scope="col">상태</th><th scope="col">사유</th></tr></thead>
           <tbody>${preflightRows}</tbody>
         </table>
       </div>
     </section>` : ''}
 
     <section aria-labelledby="sec-breakdown">
-      <h2 id="sec-breakdown">3. Breakdown</h2>
+      <h2 id="sec-breakdown">3. 항목별 집계</h2>
       <div class="grid-2">
         <div class="table-wrap">
           <table>
-            <caption>Auditor별 이슈 집계</caption>
-            <thead><tr><th scope="col">Auditor</th><th scope="col" class="num">Defect</th><th scope="col" class="num">Review</th><th scope="col" class="num">Info</th><th scope="col" class="num">Total</th></tr></thead>
-            <tbody>${auditorRows || '<tr><td colspan="5">No issues reported.</td></tr>'}</tbody>
+            <caption>점검기별 이슈 집계</caption>
+            <thead><tr><th scope="col">점검기</th><th scope="col" class="num">확정 결함</th><th scope="col" class="num">수동 확인</th><th scope="col" class="num">참고</th><th scope="col" class="num">합계</th></tr></thead>
+            <tbody>${auditorRows || '<tr><td colspan="5">검출된 이슈가 없습니다.</td></tr>'}</tbody>
           </table>
         </div>
         <div class="table-wrap">
           <table>
             <caption>KWCAG 2.2 항목별 이슈 집계</caption>
-            <thead><tr><th scope="col">KWCAG</th><th scope="col" class="num">Defect</th><th scope="col" class="num">Review</th><th scope="col" class="num">Info</th><th scope="col" class="num">Total</th></tr></thead>
-            <tbody>${kwcagRows || '<tr><td colspan="5">No KWCAG codes recorded.</td></tr>'}</tbody>
+            <thead><tr><th scope="col">KWCAG 항목</th><th scope="col" class="num">확정 결함</th><th scope="col" class="num">수동 확인</th><th scope="col" class="num">참고</th><th scope="col" class="num">합계</th></tr></thead>
+            <tbody>${kwcagRows || '<tr><td colspan="5">기록된 KWCAG 항목이 없습니다.</td></tr>'}</tbody>
           </table>
         </div>
       </div>
     </section>
 
     <section aria-labelledby="sec-issues">
-      <h2 id="sec-issues">4. Issues Explorer</h2>
+      <h2 id="sec-issues">4. 이슈 상세 탐색</h2>
       <div class="filters">
         <div class="filter-field">
-          <label for="f-severity">Severity</label>
+          <label for="f-severity">심각도</label>
           <select id="f-severity">
-            <option value="all">All</option>
-            <option value="defect">defect</option>
-            <option value="review">review</option>
-            <option value="info">info</option>
+            <option value="all">전체</option>
+            <option value="defect">확정 결함 (defect)</option>
+            <option value="review">수동 확인 (review)</option>
+            <option value="info">참고 (info)</option>
           </select>
         </div>
         <div class="filter-field">
-          <label for="f-auditor">Auditor</label>
+          <label for="f-auditor">점검기</label>
           <select id="f-auditor">
-            <option value="all">All</option>
+            <option value="all">전체</option>
             ${auditorOptions}
           </select>
         </div>
         <div class="filter-field">
-          <label for="f-viewport">Viewport</label>
+          <label for="f-viewport">뷰포트</label>
           <select id="f-viewport">
-            <option value="all">All</option>
+            <option value="all">전체</option>
             ${viewportOptions}
           </select>
         </div>
         <div class="filter-field">
-          <label for="f-query">Search</label>
-          <input id="f-query" type="search" placeholder="URL, ruleId, selector, message...">
+          <label for="f-query">검색</label>
+          <input id="f-query" type="search" placeholder="URL, 규칙 ID, 선택자, 내용 검색...">
         </div>
       </div>
       <div id="issue-count" class="result-count" aria-live="polite"></div>
@@ -338,13 +370,13 @@ function formatHtml(suiteResult) {
           <caption>필터링된 접근성 점검 이슈 상세 목록</caption>
           <thead>
             <tr>
-              <th scope="col">Severity</th>
-              <th scope="col">Auditor</th>
-              <th scope="col">Rule</th>
+              <th scope="col">심각도</th>
+              <th scope="col">점검기</th>
+              <th scope="col">규칙</th>
               <th scope="col">KWCAG</th>
-              <th scope="col">Viewport</th>
-              <th scope="col">URL / Selector</th>
-              <th scope="col">Message</th>
+              <th scope="col">뷰포트</th>
+              <th scope="col">URL / 선택자</th>
+              <th scope="col">내용</th>
             </tr>
           </thead>
           <tbody id="issue-tbody"></tbody>
@@ -353,23 +385,23 @@ function formatHtml(suiteResult) {
     </section>
 
     <section aria-labelledby="sec-pages">
-      <h2 id="sec-pages">5. Audited Pages</h2>
+      <h2 id="sec-pages">5. 점검 페이지 목록</h2>
       <div class="table-wrap">
         <table>
           <caption>점검 대상 페이지별 실행 결과 및 요약</caption>
           <thead>
             <tr>
-              <th scope="col">Viewport</th>
+              <th scope="col">뷰포트</th>
               <th scope="col">URL</th>
-              <th scope="col">Title</th>
-              <th scope="col">Status</th>
-              <th scope="col" class="num">Defect</th>
-              <th scope="col" class="num">Review</th>
-              <th scope="col" class="num">Info</th>
-              <th scope="col" class="num">Elapsed</th>
+              <th scope="col">문서 제목</th>
+              <th scope="col">상태</th>
+              <th scope="col" class="num">확정 결함</th>
+              <th scope="col" class="num">수동 확인</th>
+              <th scope="col" class="num">참고</th>
+              <th scope="col" class="num">소요 시간</th>
             </tr>
           </thead>
-          <tbody>${pageRows || '<tr><td colspan="8">No pages audited.</td></tr>'}</tbody>
+          <tbody>${pageRows || '<tr><td colspan="8">점검된 페이지가 없습니다.</td></tr>'}</tbody>
         </table>
       </div>
     </section>
@@ -386,6 +418,7 @@ function formatHtml(suiteResult) {
       const queryEl = document.getElementById('f-query');
       const tbody = document.getElementById('issue-tbody');
       const countEl = document.getElementById('issue-count');
+      const sevLabels = { defect: '확정 결함', review: '수동 확인', info: '참고' };
 
       function esc(v) {
         return String(v == null ? '' : v)
@@ -412,16 +445,17 @@ function formatHtml(suiteResult) {
           return true;
         });
 
-        countEl.textContent = 'Showing ' + filtered.length + ' of ' + issues.length + ' issues';
+        countEl.textContent = '전체 ' + issues.length + '건 중 ' + filtered.length + '건 표시';
         if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7">No matching issues.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="7">조건에 맞는 이슈가 없습니다.</td></tr>';
           return;
         }
         tbody.innerHTML = filtered.map((item) => {
           const kw = (item.kwcag || []).map((c) => '<code>' + esc(c) + '</code>').join(' ') || '-';
           const target = '<div>' + esc(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '');
+          const label = sevLabels[item.severity] || item.severity;
           return '<tr>'
-            + '<td><span class="badge badge-' + esc(item.severity) + '">' + esc(item.severity) + '</span></td>'
+            + '<td><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
             + '<td><code>' + esc(item.auditor) + '</code></td>'
             + '<td><code>' + esc(item.ruleId) + '</code></td>'
             + '<td>' + kw + '</td>'

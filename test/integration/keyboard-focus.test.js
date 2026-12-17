@@ -52,6 +52,27 @@ describe('keyboard-focus auditor', () => {
     assert.equal(ruleIds.has('anchor-without-href'), true);
     assert.equal(ruleIds.has('noninteractive-onclick'), true);
     assert.equal(ruleIds.has('missing-focus-ring'), true);
+    assert.equal(ruleIds.has('low-contrast-focus-ring'), true);
+    assert.equal(
+      issues.some((i) => i.ruleId === 'low-contrast-focus-ring' && /#dual-ring-btn/.test(i.selector || '')),
+      false,
+      'Dual-color halo focus ring on dark background should not trigger low-contrast-focus-ring'
+    );
+    assert.equal(
+      issues.some((i) => i.ruleId === 'low-contrast-focus-ring' && /#low-contrast-ring-btn/.test(i.selector || '')),
+      true,
+      'Single low-contrast focus ring should still trigger low-contrast-focus-ring'
+    );
+    assert.equal(
+      issues.some((i) => i.ruleId === 'focus-order-jump' && /#col-right-top/.test(i.selector || '')),
+      false,
+      'Natural left-to-right 2-column transition should not trigger focus-order-jump'
+    );
+    assert.equal(
+      issues.some((i) => i.ruleId === 'focus-order-jump' && /#rev-second-top/.test(i.selector || '')),
+      true,
+      'Same-column upward focus reversal should still trigger focus-order-jump'
+    );
     assert.equal(ruleIds.has('select-arrow-focus-jump'), true);
     assert.equal(ruleIds.has('skip-nav-target-missing'), true);
     assert.equal(ruleIds.has('dialog-focus-not-entered'), true);

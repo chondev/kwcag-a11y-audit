@@ -370,10 +370,15 @@ function toStandardIssues(rows, { viewport = 'desktop', url = null, overlay = nu
 
       const fgHex = rgbToHex(textRec.color);
       const bgHex = rgbToHex(textRec.worstBackground);
+      const reviewReasons = {
+        review: '픽셀 샘플 부족 또는 변동',
+        'review-composited': '합성 효과(opacity·text-shadow 등)',
+        'review-overlay': '전면 오버레이 감지',
+      };
 
       const message = isDefect
         ? `${isFocus ? ':focus 상태 ' : ''}명도 대비 기준(${textRec.required}:1) 미달: 실측 ${textRec.ratio}:1 (${fgHex} / ${bgHex}, "${textRec.text.slice(0, 40)}")`
-        : `명도 대비 수동 확인 필요(${textRec.result}): "${textRec.text.slice(0, 40)}"${textRec.ratio != null ? ` (참고 ${textRec.ratio}:1)` : ''}`;
+        : `명도 대비 수동 확인 필요(${reviewReasons[textRec.result] || textRec.result}): "${textRec.text.slice(0, 40)}"${textRec.ratio != null ? ` (참고 ${textRec.ratio}:1)` : ''}`;
 
       issues.push({
         auditor: 'contrast',

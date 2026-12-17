@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { analyzeTargets } = require('../../src/auditors/target-size');
 const { analyzeHeadings, analyzePageTitles, normalizeUrlForTitle } = require('../../src/auditors/heading-title');
 const { extractWcagCodes, mapWcagToKwcag, sanitizeHtmlSnippet, partitionExclusions } = require('../../src/auditors/axe');
-const { classifyMessage, findControlChars, filterRuntimeDuplicateIds } = require('../../src/auditors/markup');
+const { classifyMessage, formatMarkupMessage, findControlChars, filterRuntimeDuplicateIds } = require('../../src/auditors/markup');
 
 describe('pure auditor analysis helpers', () => {
   it('evaluates target-size verdicts across desktop and mobile thresholds', () => {
@@ -64,6 +64,12 @@ describe('pure auditor analysis helpers', () => {
     assert.equal(classifyMessage({ message: 'Unclosed element “span”.' }), 'unclosed');
     assert.equal(classifyMessage({ message: 'Element “button” not allowed as child of element “a”.' }), 'nesting');
     assert.equal(classifyMessage({ message: 'The “border” attribute is obsolete.' }), 'obsolete');
+
+    assert.match(formatMarkupMessage('Duplicate ID “dup”.'), /중복 ID "dup"/);
+    assert.match(
+      formatMarkupMessage('Style rule “.box” not allowed outside an “@scope” rule in a “style” element in “body”.'),
+      /스타일 규칙\("\.box"\)/
+    );
 
     const ctrl = findControlChars('<div>ok\u0007bad</div>');
     assert.equal(ctrl.length, 1);

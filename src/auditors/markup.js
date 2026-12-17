@@ -30,10 +30,10 @@ function resolveJavaRequirement(explicitCmd = null) {
   if (override) {
     const probe = probeJava(override);
     if (!probe) {
-      throw new Error(`Configured Java executable could not be run: "${override}"`);
+      throw new Error(`지정된 Java 실행 파일을 실행할 수 없습니다: "${override}"`);
     }
     if (probe.major < 17) {
-      throw new Error(`Java 17+ is required for vnu.jar (detected Java ${probe.major} at "${override}").`);
+      throw new Error(`vnu.jar 실행에는 Java 17 이상이 필요합니다(감지된 버전: Java ${probe.major}, 경로: "${override}").`);
     }
     return { ok: true, ...probe };
   }
@@ -60,9 +60,9 @@ function resolveJavaRequirement(explicitCmd = null) {
   }
 
   if (firstBelow17) {
-    throw new Error(`Java 17+ is required for vnu.jar (detected Java ${firstBelow17.major}).`);
+    throw new Error(`vnu.jar 실행에는 Java 17 이상이 필요합니다(감지된 버전: Java ${firstBelow17.major}).`);
   }
-  throw new Error('Java 17+ runtime not found on PATH or JAVA_HOME.');
+  throw new Error('PATH 또는 JAVA_HOME에서 Java 17 이상 런타임을 찾을 수 없습니다.');
 }
 
 function resolveVnuJar(explicitPath = null) {
@@ -296,6 +296,60 @@ function collectDomIdsInPage() {
   return counts;
 }
 
+function formatMarkupMessage(rawMessage) {
+  const m = String(rawMessage || '').trim();
+  let match;
+
+  if ((match = m.match(/^Duplicate ID\s+[“"']([^”"']+)[”"']/i))) {
+    return `중복 ID "${match[1]}"가 문서 내에 2회 이상 선언되었습니다.`;
+  }
+  if ((match = m.match(/Attribute\s+[“"']([^”"']+)[”"']\s+already specified/i))
+    || (match = m.match(/Duplicate attribute\s+[“"']([^”"']+)[”"']/i))) {
+    return `동일 요소에 "${match[1]}" 속성이 중복 선언되었습니다.`;
+  }
+  if ((match = m.match(/^Unclosed element\s+[“"']([^”"']+)[”"']/i))) {
+    return `<${match[1]}> 태그가 닫히지 않았습니다.`;
+  }
+  if ((match = m.match(/^Stray end tag\s+[“"']([^”"']+)[”"']/i))) {
+    return `시작 태그 없이 종료 태그 </${match[1]}>가 선언되었습니다.`;
+  }
+  if ((match = m.match(/^Stray start tag\s+[“"']([^”"']+)[”"']/i))) {
+    return `허용되지 않는 위치에 시작 태그 <${match[1]}>가 선언되었습니다.`;
+  }
+  if ((match = m.match(/^End tag\s+[“"']([^”"']+)[”"']\s+seen, but there were (?:open|unclosed) elements/i))) {
+    return `</${match[1]}> 종료 태그 시점에 닫히지 않은 하위 요소가 남아 있습니다.`;
+  }
+  if ((match = m.match(/^End tag for\s+[“"']([^”"']+)[”"']\s+seen, but there were unclosed elements/i))) {
+    return `</${match[1]}> 종료 시점에 닫히지 않은 하위 요소가 있습니다.`;
+  }
+  if ((match = m.match(/^Element\s+[“"']([^”"']+)[”"']\s+not allowed as child of element\s+[“"']([^”"']+)[”"']/i))) {
+    return `<${match[1]}> 요소는 <${match[2]}> 요소의 자식으로 중첩할 수 없습니다.`;
+  }
+  if ((match = m.match(/The element\s+[“"']([^”"']+)[”"']\s+must not appear as a descendant of the\s+[“"']([^”"']+)[”"']\s+element/i))) {
+    return `<${match[1]}> 요소는 <${match[2]}> 요소 내부에 중첩할 수 없습니다.`;
+  }
+  if ((match = m.match(/^Style rule\s+[“"']([^”"']+)[”"']\s+not allowed outside an\s+[“"']@scope[”"']\s+rule in a\s+[“"']style[”"']\s+element in\s+[“"']body[”"']/i))) {
+    return `<body> 내부 <style>의 스타일 규칙("${match[1]}")이 HTML 표준에 맞지 않습니다 (<head>로 이동 권장).`;
+  }
+  if (/^A\s+[“"']style[”"']\s+element in\s+[“"']body[”"']/i.test(m)) {
+    return '<body> 내부의 <style> 요소는 <head> 영역으로 이동해야 합니다.';
+  }
+  if ((match = m.match(/^The\s+[“"']([^”"']+)[”"']\s+attribute on the\s+[“"']([^”"']+)[”"']\s+element is obsolete/i))) {
+    return `<${match[2]}> 요소의 "${match[1]}" 속성은 HTML5에서 폐지되었습니다.`;
+  }
+  if ((match = m.match(/^The\s+[“"']([^”"']+)[”"']\s+element is obsolete/i))) {
+    return `<${match[1]}> 요소는 HTML5에서 폐지되었습니다.`;
+  }
+  if ((match = m.match(/^Attribute\s+[“"']([^”"']+)[”"']\s+not allowed on element\s+[“"']([^”"']+)[”"']/i))) {
+    return `<${match[2]}> 요소에서 허용되지 않는 속성("${match[1]}")입니다.`;
+  }
+  if ((match = m.match(/^Bad value\s+[“"']([^”"']*)[”"']\s+for attribute\s+[“"']([^”"']+)[”"']\s+on element\s+[“"']([^”"']+)[”"']/i))) {
+    return `<${match[3]}> 요소의 "${match[2]}" 속성 값("${match[1]}")이 올바르지 않습니다.`;
+  }
+
+  return `[HTML 문법] ${m}`;
+}
+
 function toStandardIssues({ vnuResult, controlChars, runtimeDuplicates, viewport = 'desktop', url = null }) {
   const issues = [];
   const defectCats = ['unclosed', 'nesting', 'duplicate-attr', 'duplicate-id'];
@@ -311,9 +365,10 @@ function toStandardIssues({ vnuResult, controlChars, runtimeDuplicates, viewport
         viewport,
         url,
         selector: msg.lastLine ? `line:${msg.lastLine}:${msg.lastColumn || 1}` : null,
-        message: msg.message,
+        message: formatMarkupMessage(msg.message),
         evidence: {
           category: cat,
+          rawMessage: msg.message,
           line: msg.lastLine ?? null,
           column: msg.lastColumn ?? null,
           extract: msg.extract ? String(msg.extract).trim().slice(0, 150) : null,
@@ -332,9 +387,10 @@ function toStandardIssues({ vnuResult, controlChars, runtimeDuplicates, viewport
       viewport,
       url,
       selector: msg.lastLine ? `line:${msg.lastLine}:${msg.lastColumn || 1}` : null,
-      message: msg.message,
+      message: formatMarkupMessage(msg.message),
       evidence: {
         category: 'obsolete',
+        rawMessage: msg.message,
         line: msg.lastLine ?? null,
         column: msg.lastColumn ?? null,
       },
@@ -351,9 +407,10 @@ function toStandardIssues({ vnuResult, controlChars, runtimeDuplicates, viewport
       viewport,
       url,
       selector: msg.lastLine ? `line:${msg.lastLine}:${msg.lastColumn || 1}` : null,
-      message: msg.message,
+      message: formatMarkupMessage(msg.message),
       evidence: {
         category: 'other',
+        rawMessage: msg.message,
         line: msg.lastLine ?? null,
         column: msg.lastColumn ?? null,
       },
@@ -405,7 +462,7 @@ const auditor = {
     if (!jarPath) {
       return {
         ok: false,
-        reason: 'vnu.jar not found (install optional dependency "vnu-jar" to enable markup validation).',
+        reason: 'vnu.jar를 찾을 수 없습니다(선택 의존성 "vnu-jar" 설치 필요).',
       };
     }
     try {
@@ -468,6 +525,7 @@ module.exports = {
   resolveJavaRequirement,
   resolveVnuJar,
   classifyMessage,
+  formatMarkupMessage,
   processVnuMessages,
   extractDuplicateIdsFromMessages,
   filterRuntimeDuplicateIds,

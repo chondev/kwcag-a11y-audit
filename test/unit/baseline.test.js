@@ -68,9 +68,9 @@ describe('baseline diff', () => {
     currentRegressed.baselineDiff = diffFail;
     const md = formatMarkdown(currentRegressed);
     const html = formatHtml(currentRegressed);
-    assert.match(md, /## Baseline Diff/);
-    assert.match(md, /### New Defects/);
-    assert.match(html, /Baseline Diff/);
-    assert.match(html, /New Defects/);
+    assert.match(md, /## 기준선 비교 \(Baseline Diff\)/);
+    assert.match(md, /### 신규 확정 결함 목록/);
+    assert.match(html, /기준선 비교 \(Baseline Diff\)/);
+    assert.match(html, /신규 확정 결함/);
   });
 });
