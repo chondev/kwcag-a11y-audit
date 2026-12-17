@@ -89,6 +89,17 @@ function formatViewport(vp) {
   return VIEWPORT_LABELS[vp] ? `${VIEWPORT_LABELS[vp]}(${vp})` : String(vp || '-');
 }
 
+function isSafeHttpUrl(value) {
+  return typeof value === 'string' && /^https?:\/\//i.test(value.trim());
+}
+
+function renderUrlHtml(value) {
+  const text = String(value ?? '');
+  if (!isSafeHttpUrl(text)) return escapeHtml(text);
+  const escaped = escapeHtml(text.trim());
+  return `<a class="url-link" href="${escaped}" target="_blank" rel="noopener noreferrer" title="새 창 열림">${escaped}<span class="sr-only"> (새 창 열림)</span></a>`;
+}
+
 function formatHtml(suiteResult) {
   const meta = suiteResult.meta || {};
   const summary = suiteResult.summary || {};
@@ -137,7 +148,7 @@ function formatHtml(suiteResult) {
     .map((p) => (
       `<tr>`
       + `<td>${escapeHtml(formatViewport(p.viewport))}</td>`
-      + `<td>${escapeHtml(p.url)}</td>`
+      + `<td>${renderUrlHtml(p.url)}</td>`
       + `<td>${escapeHtml(p.title || '-')}</td>`
       + `<td><span class="badge badge-${p.status === 'ok' ? 'ok' : 'defect'}">${p.status === 'ok' ? '정상' : '오류'}</span></td>`
       + `<td class="num">${p.counts?.defect ?? 0}</td>`
@@ -202,6 +213,20 @@ function formatHtml(suiteResult) {
       z-index: 1000;
     }
     .skip-link:focus { left: 12px; top: 12px; outline: 2px solid #000; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .url-link { color: var(--accent); text-decoration: underline; word-break: break-all; }
+    .url-link:hover { color: #1e3a8a; }
+    .url-link:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
     header {
       background: #0f172a;
       color: #ffffff;
@@ -437,6 +462,14 @@ function formatHtml(suiteResult) {
           .replace(/"/g, '&quot;');
       }
 
+      function renderUrl(u) {
+        const s = String(u == null ? '' : u).trim();
+        if (!/^https?:\/\//i.test(s)) return esc(s);
+        const safe = esc(s);
+        return '<a class="url-link" href="' + safe + '" target="_blank" rel="noopener noreferrer" title="새 창 열림">'
+          + safe + '<span class="sr-only"> (새 창 열림)</span></a>';
+      }
+
       function render() {
         const sev = sevEl.value;
         const aud = audEl.value;
@@ -461,7 +494,7 @@ function formatHtml(suiteResult) {
         }
         tbody.innerHTML = filtered.map((item) => {
           const kw = (item.kwcag || []).map((c) => '<code>' + esc(c) + '</code>').join(' ') || '-';
-          const target = '<div>' + esc(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '');
+          const target = '<div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '');
           const label = sevLabels[item.severity] || item.severity;
           return '<tr>'
             + '<td><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'

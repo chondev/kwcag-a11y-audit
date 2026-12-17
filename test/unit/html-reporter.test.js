@@ -39,10 +39,17 @@ describe('html-reporter', () => {
     const html = formatHtml(suite);
     assert.match(html, /<!DOCTYPE html>/);
     assert.match(html, /<a class="skip-link" href="#main-content">/);
+    assert.match(html, /<a class="url-link" href="https:\/\/example\.com\/page" target="_blank" rel="noopener noreferrer" title="새 창 열림">/);
     assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     // Embedded JSON must escape '<' to '\u003c' so '</script>' cannot break out of script tag
     assert.equal(html.includes('</script><img'), false);
     assert.match(html, /\\u003c\/script\\u003e/);
+
+    // Ensure non-http(s) URLs are never rendered as clickable links
+    const unsafeSuite = createSuiteResult({
+      pages: [createPageResult({ url: 'javascript:alert(1)', viewport: 'desktop', issues: [] })],
+    });
+    assert.equal(formatHtml(unsafeSuite).includes('href="javascript:'), false);
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwcag-html-'));
     try {
