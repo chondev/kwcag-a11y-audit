@@ -1,5 +1,8 @@
 # kwcag-a11y-audit
 
+[![Test](https://github.com/chondev/kwcag-a11y-audit/actions/workflows/test.yml/badge.svg)](https://github.com/chondev/kwcag-a11y-audit/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 KWCAG 2.2 및 WCAG 2.1 AA 기반 웹 접근성 자동·반자동 점검 도구 (CLI + Node.js 라이브러리).
 
 Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 auditor를 공유 실행하며, 모든 점검 결과를 표준 `Issue` 스키마로 통합해 JSON·Markdown·단일 파일 HTML 리포트로 출력합니다.
