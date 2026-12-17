@@ -269,8 +269,14 @@ function formatHtml(suiteResult) {
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     caption { text-align: left; font-weight: 600; margin-bottom: 8px; color: var(--muted); }
-    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-    th { background: #f1f5f9; font-weight: 600; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 600; white-space: nowrap; word-break: keep-all; }
+    td { overflow-wrap: anywhere; }
+    .issues-table td[data-label="번호"],
+    .issues-table td[data-label="심각도"],
+    .issues-table td[data-label="점검기"],
+    .issues-table td[data-label="KWCAG"],
+    .issues-table td[data-label="뷰포트"] { white-space: nowrap; }
     td.num, th.num { text-align: right; white-space: nowrap; }
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
