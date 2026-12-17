@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>Contrast Fixture</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #ffffff; }
+    .grad-bad {
+      background: linear-gradient(90deg, #eeeeee 0%, #dddddd 100%);
+      color: #aaaaaa;
+      padding: 16px;
+      font-size: 16px;
+    }
+    .grad-good {
+      background: linear-gradient(90deg, #ffffff 0%, #f5f5f5 100%);
+      color: #111111;
+      padding: 16px;
+      font-size: 16px;
+    }
+    .focus-bad-btn {
+      background: linear-gradient(90deg, #ffffff 0%, #f4f4f4 100%);
+      color: #111111;
+      border: 1px solid #333333;
+      padding: 10px 18px;
+      font-size: 16px;
+    }
+    .focus-bad-btn:focus {
+      background: #cccccc;
+      color: #b0b0b0;
+      outline: 2px solid #000000;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Contrast Pixel Audit Fixture</h1>
+    <p id="bad-grad-text" class="grad-bad">Low contrast over gradient background</p>
+    <p id="good-grad-text" class="grad-good">High contrast over gradient background</p>
+    <button id="focus-btn" class="focus-bad-btn" type="button">Focus Contrast Button</button>
+  </main>
+</body>
+</html>

@@ -1,0 +1,9 @@
+node_modules/
+a11y-results/
+.env
+.env.*
+.auth/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

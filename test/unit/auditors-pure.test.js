@@ -1,0 +1,78 @@
+'use strict';
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { analyzeTargets } = require('../../src/auditors/target-size');
+const { analyzeHeadings, analyzePageTitles, normalizeUrlForTitle } = require('../../src/auditors/heading-title');
+const { extractWcagCodes, mapWcagToKwcag, sanitizeHtmlSnippet, partitionExclusions } = require('../../src/auditors/axe');
+const { classifyMessage, findControlChars, filterRuntimeDuplicateIds } = require('../../src/auditors/markup');
+
+describe('pure auditor analysis helpers', () => {
+  it('evaluates target-size verdicts across desktop and mobile thresholds', () => {
+    const sample = [
+      { tag: 'button', name: 'A', path: 'button#a', w: 20, h: 20, fullW: 20, fullH: 20, clipped: false, inline: false, viaLabel: false, cx: 10, cy: 10 },
+      { tag: 'button', name: 'B', path: 'button#b', w: 12, h: 12, fullW: 12, fullH: 12, clipped: false, inline: false, viaLabel: false, cx: 50, cy: 10 },
+    ];
+    const pc = analyzeTargets(sample, { viewport: 'desktop' });
+    assert.equal(pc.counts.pass, 1);
+    assert.equal(pc.counts.fail, 1);
+
+    const mob = analyzeTargets(sample, { viewport: 'mobile' });
+    assert.equal(mob.counts.fail, 2);
+  });
+
+  it('analyzes heading flow exceptions and normalizes URLs for title uniqueness', () => {
+    const headings = [
+      { idx: 0, level: 2, text: 'Nav', empty: false, path: 'aside > h2', region: 'aside', exposed: true, inPopup: false },
+      { idx: 1, level: 1, text: 'Main', empty: false, path: 'main > h1', region: 'main', exposed: true, inPopup: false },
+    ];
+    const analyzed = analyzeHeadings(headings, [
+      { id: 'aside-h2', match: (iss, h) => iss.type === 'before-first-h1' && h?.region === 'aside' },
+    ]);
+    assert.equal(analyzed.issues[0].category, 'known');
+
+    assert.equal(
+      normalizeUrlForTitle('https://example.com/list?page=2&cat=a', ['page']),
+      'https://example.com/list?cat=a'
+    );
+    const dup = analyzePageTitles([
+      { url: 'https://example.com/a', title: 'Same' },
+      { url: 'https://example.com/b', title: 'Same' },
+    ]);
+    assert.equal(dup.issues.length, 1);
+    assert.equal(dup.issues[0].ruleId, 'duplicate-title');
+  });
+
+  it('extracts WCAG/KWCAG mappings, partitions exclusions, and redacts sensitive snippets', () => {
+    const wcag = extractWcagCodes(['wcag2a', 'wcag111', 'wcag143']);
+    assert.deepEqual(wcag, ['1.1.1', '1.4.3']);
+    assert.deepEqual(mapWcagToKwcag(wcag), ['1-1', '8-1']);
+
+    const { disabledRules, excludedSelectors } = partitionExclusions(['color-contrast', '#widget', '.ad-box']);
+    assert.deepEqual(disabledRules, ['color-contrast']);
+    assert.deepEqual(excludedSelectors, ['#widget', '.ad-box']);
+
+    const sanitized = sanitizeHtmlSnippet('<input type="password" value="secret123"> 900101-1234567');
+    assert.match(sanitized, /\[REDACTED\]/);
+    assert.match(sanitized, /value="\*\*\*"/);
+    assert.match(sanitized, /\*{6}-\*{7}/);
+  });
+
+  it('classifies vnu markup messages, detects control chars, and filters runtime duplicate IDs', () => {
+    assert.equal(classifyMessage({ message: 'Duplicate ID “dup”.' }), 'duplicate-id');
+    assert.equal(classifyMessage({ message: 'Attribute “class” already specified.' }), 'duplicate-attr');
+    assert.equal(classifyMessage({ message: 'Unclosed element “span”.' }), 'unclosed');
+    assert.equal(classifyMessage({ message: 'Element “button” not allowed as child of element “a”.' }), 'nesting');
+    assert.equal(classifyMessage({ message: 'The “border” attribute is obsolete.' }), 'obsolete');
+
+    const ctrl = findControlChars('<div>ok\u0007bad</div>');
+    assert.equal(ctrl.length, 1);
+    assert.equal(ctrl[0].code, 'U+0007');
+
+    const runtime = filterRuntimeDuplicateIds(
+      { rawDup: { count: 2 }, dynDup: { count: 2 } },
+      new Set(['rawDup'])
+    );
+    assert.deepEqual(runtime.map((r) => r.id), ['dynDup']);
+  });
+});

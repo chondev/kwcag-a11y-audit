@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>Keyboard Focus Fixture</title>
+  <style>
+    .skip-link { position: absolute; left: -9999px; top: 0; }
+    .skip-link:focus { position: static; left: auto; display: inline-block; padding: 6px; outline: 2px solid #000; }
+    #no-ring:focus { outline: none; box-shadow: none; }
+    .fake-btn { cursor: pointer; display: inline-block; padding: 4px; }
+    #dialog-box { display: none; width: 300px; height: 150px; border: 1px solid #333; background: #fff; }
+    #dialog-box.open { display: block; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#missing-target">본문 바로가기</a>
+  <main id="content" tabindex="-1">
+    <h1>Keyboard Focus Test</h1>
+    <button id="good-btn" type="button">Good Button</button>
+    <button id="no-ring" type="button">No Focus Ring</button>
+    <a id="no-href-anchor" class="fake-btn" onclick="return false;">No Href Link</a>
+    <div id="div-onclick" onclick="return false;">Clickable Div</div>
+
+    <form action="/jump" method="post">
+      <label for="jump-select">이동 선택</label>
+      <select id="jump-select" onchange="this.form.submit()">
+        <option value="1">Option 1</option>
+        <option value="2">Option 2</option>
+      </select>
+    </form>
+
+    <button id="open-dlg" type="button">Open Dialog</button>
+    <div id="dialog-box" role="dialog" aria-modal="true">
+      <p>Dialog content</p>
+      <button id="dlg-inside" type="button">Inside</button>
+    </div>
+  </main>
+  <script>
+    document.getElementById('open-dlg').addEventListener('click', function () {
+      document.getElementById('dialog-box').classList.add('open');
+      // Deliberately does NOT move focus inside or trap focus or close on Esc
+    });
+  </script>
+</body>
+</html>

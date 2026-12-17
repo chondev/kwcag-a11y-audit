@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Target Size Fixture</title>
+  <style>
+    body { font-family: sans-serif; margin: 20px; }
+    .btn-ok { width: 40px; height: 40px; display: inline-block; }
+    .btn-tiny { width: 12px; height: 12px; padding: 0; border: 0; font-size: 8px; display: inline-block; }
+    .btn-mobile-fail { width: 20px; height: 20px; padding: 0; border: 0; display: inline-block; }
+    .sr-only-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+    .custom-label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; }
+    .custom-label::before { content: ""; display: inline-block; width: 14px; height: 14px; border: 1px solid #333; }
+    .map-widget a { width: 12px; height: 12px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Target Size Test</h1>
+    <button id="ok-btn" class="btn-ok" type="button">OK</button>
+    <button id="tiny-btn" class="btn-tiny" type="button">X</button>
+    <button id="mobile-fail-btn" class="btn-mobile-fail" type="button">M</button>
+    <p>Paragraph with an <a id="inline-link" href="#inline">inline link</a> inside text.</p>
+    <div>
+      <input id="chk1" class="sr-only-input" type="checkbox">
+      <label for="chk1" class="custom-label">Agree to terms</label>
+    </div>
+    <div class="map-widget">
+      <a id="ext-link" href="https://maps.example.net/embed">Map</a>
+    </div>
+  </main>
+</body>
+</html>

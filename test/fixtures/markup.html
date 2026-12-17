@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>Markup Fixture</title>
+</head>
+<body>
+  <main>
+    <h1>Markup Validation Fixture</h1>
+    <div id="dup-id">First</div>
+    <div id="dup-id">Second</div>
+    <p><a href="#a"><button type="button">Nested interactive</button></a></p>
+    <div class="box" class="box-dup">Duplicate attr</div>
+    <span>Unclosed span
+  </main>
+  <script>
+    const d1 = document.createElement('div');
+    d1.id = 'runtime-dup';
+    const d2 = document.createElement('div');
+    d2.id = 'runtime-dup';
+    document.body.append(d1, d2);
+  </script>
+</body>
+</html>

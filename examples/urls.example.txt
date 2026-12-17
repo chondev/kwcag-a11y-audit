@@ -1,0 +1,4 @@
+# Example URL list (relative paths resolve against baseUrl)
+/
+/about
+/contact

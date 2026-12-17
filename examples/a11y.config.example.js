@@ -1,0 +1,52 @@
+'use strict';
+
+module.exports = {
+  baseUrl: process.env.A11Y_BASE_URL || 'http://localhost:3000',
+  urls: ['./urls.example.txt'],
+  // sitemap: { url: 'http://localhost:3000/sitemap.xml', include: [], exclude: [], maxUrls: 50 },
+  // plugins: ['./plugins/custom-auditor.js'],
+  outputDir: './a11y-results',
+  viewports: {
+    desktop: { width: 1400, height: 900 },
+    mobile: { device: 'iPhone 12' },
+  },
+  checks: [
+    'axe',
+    'heading-title',
+    'target-size',
+    'markup',
+    'kwcag-dom',
+    'keyboard-focus',
+    // 'contrast',
+  ],
+  options: {
+    expandTabs: false,
+    withContrast: false,
+    includeStates: false,
+    failOn: 'defect',
+    failOnNewOnly: true,
+    // baseline: './a11y-results/baseline.json',
+    concurrency: 1,
+    timeoutMs: 30000,
+    readOnlyGuard: 'strict',
+    allowPostUrlPatterns: [],
+    formats: ['json', 'markdown', 'html'],
+  },
+  auth: {
+    type: 'none', // 'none' | 'storageState' | 'custom'
+    // storageStatePath: './.auth/state.json',
+    // async login(page, context) { ... },
+    // isLoggedOut(url, html) { return /\/login/i.test(url); },
+  },
+  rules: {
+    mobileTargetMinPx: 24,
+    desktopTargetDiagonalMinPx: 22.68,
+    skipNavWidths: [1440, 1280, 768, 390],
+    externalUrlPatterns: [],
+    externalTargetRules: [],
+    modifyUrlPatterns: [/modify|edit/i],
+    ignoreQueryParams: ['page', 'pageIndex', 'searchKeyword'],
+    axeExclusions: [],
+    headingExceptions: [],
+  },
+};

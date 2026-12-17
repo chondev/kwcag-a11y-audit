@@ -1,0 +1,244 @@
+# kwcag-a11y-audit
+
+KWCAG 2.2 및 WCAG 2.1 AA 기반 웹 접근성 자동·반자동 점검 도구 (CLI + Node.js 라이브러리).
+
+Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 auditor를 공유 실행하며, 모든 점검 결과를 표준 `Issue` 스키마로 통합해 JSON·Markdown·단일 파일 HTML 리포트로 출력합니다.
+
+## 주요 특징
+
+- **단발 URL 즉시 점검 & 설정 기반 배치 점검** 모두 지원
+- **KWCAG 2.2 특화 7종 내장 Auditor** (`markup`, `axe`, `heading-title`, `target-size`, `kwcag-dom`, `contrast`, `keyboard-focus`)
+- **표준 결과 스키마**: 모든 auditor가 동일한 `Issue` 구조 반환 (`defect` / `review` / `info`)
+- **Read-Only Guard**: 인증(`auth.login`) 이후 점검 단계에서 비허용 `POST/PUT/DELETE/PATCH` 요청과 동적 점검 중 폼 제출을 기본 차단
+- **리포트 3종**: 기계 판독용 JSON, PR/리뷰용 Markdown, 오프라인 필터링 지원 단일 HTML
+- **CI 친화 기능**: `--baseline` 이전 JSON 대비 신규 결함(`newDefects`)만 CI 실패 처리, `sitemap.xml` 자동 수집, 설정 기반 커스텀 `plugins` 등록
+
+## 요구 환경
+
+- **Node.js 20+**
+- **Playwright Chromium** (`npx playwright install chromium`)
+- *(선택)* **Java 17+** (`markup` auditor의 `vnu-jar` 실행 시 필요 — 미설치 환경에서는 `markup`만 자동으로 `skipped` 처리되고 나머지 점검은 정상 실행됩니다)
+
+## 설치
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+## 빠른 시작
+
+### 1. 설정 없이 단발 URL 점검
+
+```bash
+# 기본(desktop 1400x900)
+npx kwcag-a11y-audit https://example.com
+
+# 모바일(기본 iPhone 12) + HTML 리포트 포함
+npx kwcag-audit https://example.com --mobile --format=json,markdown,html
+
+# 데스크톱 + 모바일 모두 점검 + 픽셀 명도 대비(:focus 포함) + 탭 확장
+npx kwcag-audit https://example.com --all-viewports --with-contrast --include-states --expand-tabs
+```
+
+### 2. 설정 파일 · Sitemap · Baseline CI 게이트
+
+`examples/a11y.config.example.js`를 복사해 `a11y.config.js`로 저장한 뒤 실행합니다.
+
+```bash
+# 설정 파일 실행
+npx kwcag-audit --config ./a11y.config.js --out ./a11y-results
+
+# sitemap.xml에서 URL 자동 수집 (최대 30개)
+npx kwcag-audit --sitemap https://example.com/sitemap.xml --max-urls 30 --format=json,markdown,html
+
+# 이전 결과 대비 신규 결함(newDefects)이 생겼을 때만 CI 실패(종료코드 1)
+npx kwcag-audit --config ./a11y.config.js --baseline ./baseline-report.json --fail-on=defect
+```
+
+### 3. Node.js API / Playwright CI 연동
+
+```js
+const { runSuite, reporters, schema } = require('kwcag-a11y-audit');
+
+async function main() {
+  const result = await runSuite({
+    baseUrl: 'http://localhost:3000',
+    urls: ['/', '/about', '/contact'],
+    viewports: {
+      desktop: { width: 1400, height: 900 },
+      mobile: { device: 'iPhone 12' },
+    },
+    options: {
+      withContrast: true,
+      includeStates: true,
+      expandTabs: false,
+      failOn: 'defect',
+    },
+  });
+
+  reporters.writeReports(result, {
+    outputDir: './a11y-results',
+    formats: ['json', 'markdown', 'html'],
+  });
+
+  if (schema.shouldFail(result, 'defect')) {
+    process.exitCode = 1;
+  }
+}
+
+main();
+```
+
+## 내장 Auditor 목록
+
+실행기는 `order` 및 `dependsOn`에 따라 읽기 전용 점검 → 픽셀 측정 → 동적 조작 순으로 자동 정렬해 실행합니다.
+
+| ID | 실행 순서 | 기본 활성 | 지원 뷰포트 | KWCAG 2.2 / WCAG | 주요 점검 내용 |
+|---|---:|:---:|---|---|---|
+| `markup` | 10 | 예 | `desktop` | 32-1 (4.1.1) | Nu HTML Checker(`vnu-jar`) 문법 오류(미닫힘·중첩·중복속성·중복ID), 비인쇄 제어문자, 런타임 중복 ID |
+| `axe` | 20 | 예 | `desktop`, `mobile` | 다수 (WCAG 2.1 AA) | axe-core 자동 위반(`defect`) 및 수동 확인(`review`) 수집 |
+| `heading-title` | 30 | 예 | `desktop`, `mobile` | 18-1, 18-2 | h1~h6 계층·건너뜀·빈 헤딩 + 페이지별 `<title>` 검증 + `postSuite` 교차 페이지 `<title>` 중복 검출 |
+| `target-size` | 40 | 예 | `desktop`, `mobile` | 12-1 (2.5.8) | PC 대각선(22.68px) / 모바일(24×24px) 조작영역, 숨김 checkbox/radio `<label>`·`::before`/`::after` 측정 |
+| `kwcag-dom` | 50 | 예 | `desktop`, `mobile` | 1-1, 1-6, 3-1·2, 5-1, 6-1·2, 10-1, 19-1, 23-1, 26-1·3, 29-1 | 표 caption/scope, 활성 탭·STEP 상태, 반복 모호 링크, CSS 숨김 새 창 안내, readonly 달력, 감각 지시어, 미디어·첨부 인벤토리 |
+| `contrast` | 70 | 옵션 (`--with-contrast`) | `desktop`, `mobile` | 8-1 (1.4.3) | `axe` `color-contrast` incomplete 대상 3-스크린샷 픽셀 실측(배경 이미지·그라디언트·폼 컨트롤·`:focus` 상태) |
+| `keyboard-focus` | 90 | 예 | `desktop` | 4-1, 10-1, 11-1·2·3, 17-2, 26-3 | 비초점 클릭 요소, Tab 순회 포커스링/명도/숨김 초점/역행, 반응형 폭 건너뛰기, `select` ArrowDown, 팝업 초점 트랩·복귀 |
+
+## 설정 파일 (`a11y.config.js`)
+
+전체 예시는 [examples/a11y.config.example.js](./examples/a11y.config.example.js)를 참고하세요.
+
+### 인증 전략 (`auth`)
+
+- `type: 'none'`: 비로그인 점검 (기본값)
+- `type: 'storageState'`: Playwright `storageStatePath` JSON 주입 (`.auth/` 등 `.gitignore` 경로 권장)
+- `type: 'custom'`: `async login(page, context)` 콜백 실행 (인증 완료 후 Read-Only Guard 활성화). `isLoggedOut(url, html)`로 세션 만료 리다이렉트 감지 가능
+
+### Read-Only Guard (`options.readOnlyGuard`)
+
+- `'strict'` (기본값): 인증 완료 후 비허용 `POST`/`PUT`/`DELETE`/`PATCH` 요청 차단 + 동적 점검(`keyboard-focus`, `expandTabs`) 중 폼 제출 차단 (`options.allowPostUrlPatterns`로 조회용 POST 예외 허용 가능)
+- `'navigation-only'`: 네비게이션 요청의 상태 변경 메서드만 차단
+- `'off'`: 네트워크/폼 차단 비활성화
+
+## CLI 옵션
+
+```text
+Usage:
+  kwcag-audit <url> [options]
+  kwcag-audit --config <path> [options]
+
+Options:
+  -c, --config <path>          설정 파일 경로 (.js | .json)
+  --sitemap <url-or-path>      sitemap.xml URL 또는 로컬 XML 경로에서 대상 URL 로드
+  --max-urls <n>               sitemap에서 수집할 최대 URL 수
+  --baseline <path>            이전 JSON 리포트 경로 (신규 결함 기준 CI 게이트 및 diff)
+  --base-url <url>             상대 경로 결합용 기본 URL
+  -o, --out <dir>              리포트 출력 디렉터리 (기본: ./a11y-results)
+  --desktop                    desktop 뷰포트 실행
+  --mobile                     mobile 뷰포트 실행
+  --all-viewports              설정된 모든 뷰포트 실행
+  --device <name>              Playwright 모바일 디바이스명 (기본: iPhone 12)
+  --checks <list>              실행할 auditor 목록 (쉼표 구분)
+  --format <list>              리포트 포맷: json,markdown,html (기본: json,markdown)
+  --fail-on <level>            실패 종료코드(1) 기준: defect | review | none
+  --timeout <ms>               페이지 탐색 타임아웃 (기본: 30000)
+  --expand-tabs                비활성 탭 클릭 후 숨김 DOM 추가 점검
+  --with-contrast              contrast 픽셀 명도 대비 auditor 활성화
+  --include-states             contrast 점검 시 :focus 상태 포함
+  --read-only-guard <mode>     strict | navigation-only | off
+  --quiet                      진행 로그 생략
+  -v, --version                버전 출력
+  -h, --help                   도움말 출력
+```
+
+### 종료 코드
+
+- `0`: 점검 완료 및 `failOn` 임계치 미초과
+- `1`: `failOn` 임계치 초과 또는 전체 페이지 실행 실패(`FAILED`)
+- `2`: CLI 인자 또는 설정 오류
+
+## 표준 Issue 스키마
+
+```json
+{
+  "auditor": "target-size",
+  "ruleId": "mobile-target-size",
+  "kwcag": ["12-1"],
+  "wcag": ["2.5.8"],
+  "severity": "defect",
+  "viewport": "mobile",
+  "url": "https://example.com/form",
+  "selector": "input#score",
+  "message": "모바일 조작영역 크기가 최소 기준(24×24px) 미만입니다 (20×20px, 대각선 28.3px).",
+  "evidence": {
+    "width": 20,
+    "height": 20,
+    "diagonal": 28.3,
+    "minPx": 24,
+    "viaLabel": false
+  }
+}
+```
+
+## 커스텀 Auditor 플러그인
+
+`a11y.config.js`의 `plugins` 배열에 파일 경로 또는 auditor 객체를 등록하거나, Node API에서 `auditors.registerAuditor()`로 등록할 수 있습니다.
+
+```js
+// a11y.config.js
+module.exports = {
+  baseUrl: 'http://localhost:3000',
+  sitemap: {
+    url: 'http://localhost:3000/sitemap.xml',
+    include: [/\/docs\//],
+    exclude: [/\/admin\//],
+    maxUrls: 50,
+  },
+  plugins: ['./plugins/custom-lang-auditor.js'],
+  options: {
+    baseline: './a11y-baseline.json',
+    failOn: 'defect',
+  },
+};
+```
+
+```js
+// plugins/custom-lang-auditor.js
+module.exports = {
+  id: 'custom-meta-check',
+  order: 60,
+  supportedViewports: ['desktop', 'mobile'],
+  mutatesPage: false,
+  async auditPage({ page, url, viewport }) {
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    return {
+      issues: lang
+        ? []
+        : [{
+          ruleId: 'missing-html-lang',
+          kwcag: ['24-1'],
+          wcag: ['3.1.1'],
+          severity: 'defect',
+          viewport,
+          url,
+          selector: 'html',
+          message: '<html lang> 속성이 누락되었습니다.',
+        }],
+    };
+  },
+};
+```
+
+## 테스트 실행
+
+Node.js 내장 테스트 러너(`node --test`)와 로컬 HTML 픽스처 서버로 단위·통합 테스트를 실행합니다.
+
+```bash
+npm run test:unit
+npm run test:integration
+npm test
+```
+
+## 라이선스
+
+MIT

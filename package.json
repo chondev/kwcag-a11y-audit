@@ -1,0 +1,43 @@
+{
+  "name": "kwcag-a11y-audit",
+  "version": "0.1.0",
+  "description": "Generic KWCAG 2.2 and WCAG 2.1 AA web accessibility audit CLI and Node.js library",
+  "main": "./src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "kwcag-a11y-audit": "./bin/kwcag-audit.js",
+    "kwcag-audit": "./bin/kwcag-audit.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "examples/",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js"
+  },
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "kwcag",
+    "kwcag-2.2",
+    "wcag",
+    "playwright",
+    "axe-core"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "axe-core": "^4.14.1",
+    "playwright": "~1.65.1"
+  },
+  "optionalDependencies": {
+    "vnu-jar": "^26.11.20"
+  }
+}

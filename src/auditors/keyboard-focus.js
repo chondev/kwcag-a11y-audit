@@ -1,0 +1,732 @@
+'use strict';
+
+const DEFAULT_SKIP_WIDTHS = [1440, 1280, 768, 390];
+const DEFAULT_MAX_TABS = 60;
+
+const RULE_META = Object.freeze({
+  'anchor-without-href': { kwcag: ['10-1'], wcag: ['2.1.1'] },
+  'noninteractive-onclick': { kwcag: ['10-1'], wcag: ['2.1.1'] },
+  'hidden-focus-target': { kwcag: ['11-3'], wcag: ['2.4.7'] },
+  'missing-focus-ring': { kwcag: ['11-2'], wcag: ['2.4.7'] },
+  'low-contrast-focus-ring': { kwcag: ['11-2'], wcag: ['1.4.11', '2.4.7'] },
+  'focus-order-jump': { kwcag: ['4-1', '11-1'], wcag: ['2.4.3'] },
+  'select-arrow-focus-jump': { kwcag: ['26-3', '11-1'], wcag: ['3.2.2'] },
+  'skip-nav-invisible-on-focus': { kwcag: ['17-2'], wcag: ['2.4.1'] },
+  'skip-nav-target-missing': { kwcag: ['17-2'], wcag: ['2.4.1'] },
+  'skip-nav-target-hidden': { kwcag: ['17-2'], wcag: ['2.4.1'] },
+  'skip-nav-focus-not-moved': { kwcag: ['17-2'], wcag: ['2.4.1'] },
+  'dialog-missing-role': { kwcag: ['11-1'], wcag: ['4.1.2'] },
+  'dialog-focus-not-entered': { kwcag: ['11-1'], wcag: ['2.4.3'] },
+  'dialog-focus-escaped': { kwcag: ['11-1'], wcag: ['2.1.2'] },
+  'dialog-esc-not-closed': { kwcag: ['11-1'], wcag: ['2.1.2'] },
+  'dialog-focus-not-returned': { kwcag: ['11-1'], wcag: ['2.4.3'] },
+});
+
+function prepareFocusAuditInPage() {
+  const issues = [];
+
+  function shortPath(el) {
+    const parts = [];
+    for (let n = el; n && n.nodeType === 1 && parts.length < 4; n = n.parentElement) {
+      let s = n.tagName.toLowerCase();
+      if (n.id) {
+        s += '#' + n.id;
+        parts.unshift(s);
+        break;
+      }
+      const cls = (n.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+      if (cls.length) s += '.' + cls.join('.');
+      parts.unshift(s);
+    }
+    return parts.join(' > ');
+  }
+
+  function isVisible(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.hidden) return false;
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.opacity === '0') return false;
+    }
+    if (getComputedStyle(el).visibility === 'hidden') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function snapshotStyle(el) {
+    const cs = getComputedStyle(el);
+    return {
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      outlineColor: cs.outlineColor,
+      boxShadow: cs.boxShadow,
+      borderTopColor: cs.borderTopColor,
+      borderTopWidth: cs.borderTopWidth,
+      borderBottomColor: cs.borderBottomColor,
+      backgroundColor: cs.backgroundColor,
+      textDecorationLine: cs.textDecorationLine,
+    };
+  }
+
+  document.querySelectorAll('a:not([href])').forEach((a) => {
+    if (!isVisible(a)) return;
+    const hasTab = a.hasAttribute('tabindex') && Number(a.getAttribute('tabindex')) >= 0;
+    const onclick = a.getAttribute('onclick') || '';
+    const cursor = getComputedStyle(a).cursor;
+    if (!hasTab && (onclick || cursor === 'pointer')) {
+      issues.push({
+        severity: 'fail',
+        category: 'keyboard',
+        ruleId: 'anchor-without-href',
+        message: `href 없는 <a> 클릭 요소("${(a.textContent || '').trim().slice(0, 40)}") — 키보드 포커스 불가`,
+        path: shortPath(a),
+      });
+    }
+  });
+
+  const NON_INTERACTIVE = new Set(['DIV', 'SPAN', 'LABEL', 'TD', 'LI', 'P', 'IMG', 'DD', 'DT', 'STRONG', 'I']);
+  document.querySelectorAll('[onclick]').forEach((el) => {
+    if (!NON_INTERACTIVE.has(el.tagName)) return;
+    if (!isVisible(el)) return;
+    if (el.closest('a[href], button, [role="button"], [role="link"]')) return;
+    if (el.hasAttribute('tabindex') && Number(el.getAttribute('tabindex')) >= 0) return;
+    if (el.tagName === 'LABEL') {
+      const f = el.getAttribute('for');
+      if ((f && document.getElementById(f)) || el.querySelector('input, select, textarea')) return;
+    }
+    issues.push({
+      severity: 'fail',
+      category: 'keyboard',
+      ruleId: 'noninteractive-onclick',
+      message: `비대화형 <${el.tagName.toLowerCase()}>에 onclick만 있고 tabindex가 없습니다("${(el.textContent || '').trim().slice(0, 40)}").`,
+      path: shortPath(el),
+    });
+  });
+
+  const snapMap = new Map();
+  let seq = 1;
+  document
+    .querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')
+    .forEach((el) => {
+      const kfaId = String(seq++);
+      el.dataset.kfaId = kfaId;
+      snapMap.set(kfaId, {
+        self: snapshotStyle(el),
+        parent: el.parentElement ? snapshotStyle(el.parentElement) : null,
+      });
+    });
+
+  window.__kfaSnap = snapMap;
+  if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) {
+    document.activeElement.blur();
+  }
+  return { issues };
+}
+
+function inspectActiveElementInPage() {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+
+  function shortPath(node) {
+    const parts = [];
+    for (let n = node; n && n.nodeType === 1 && parts.length < 4; n = n.parentElement) {
+      let s = n.tagName.toLowerCase();
+      if (n.id) {
+        s += '#' + n.id;
+        parts.unshift(s);
+        break;
+      }
+      const cls = (n.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+      if (cls.length) s += '.' + cls.join('.');
+      parts.unshift(s);
+    }
+    return parts.join(' > ');
+  }
+
+  function parseRgb(str) {
+    const m = String(str || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return null;
+    const a = m[4] === undefined ? 1 : Number(m[4]);
+    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a };
+  }
+
+  function lum(c) {
+    const lin = (v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+  }
+
+  function contrast(c1, c2) {
+    const l1 = lum(c1);
+    const l2 = lum(c2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function effectiveBg(node) {
+    for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
+      const c = parseRgb(getComputedStyle(n).backgroundColor);
+      if (c && c.a > 0.1) return c;
+    }
+    return { r: 255, g: 255, b: 255, a: 1 };
+  }
+
+  function snapshotStyle(node) {
+    const cs = getComputedStyle(node);
+    return {
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      outlineColor: cs.outlineColor,
+      boxShadow: cs.boxShadow,
+      borderTopColor: cs.borderTopColor,
+      borderTopWidth: cs.borderTopWidth,
+      borderBottomColor: cs.borderBottomColor,
+      backgroundColor: cs.backgroundColor,
+      textDecorationLine: cs.textDecorationLine,
+    };
+  }
+
+  function hasVisualChange(before, after) {
+    if (!before || !after) return false;
+    const ow = parseFloat(after.outlineWidth) || 0;
+    if (after.outlineStyle !== 'none' && ow > 0) return true;
+    return (
+      before.boxShadow !== after.boxShadow
+      || before.borderTopColor !== after.borderTopColor
+      || before.borderTopWidth !== after.borderTopWidth
+      || before.borderBottomColor !== after.borderBottomColor
+      || before.backgroundColor !== after.backgroundColor
+      || before.textDecorationLine !== after.textDecorationLine
+    );
+  }
+
+  function region(node) {
+    if (node.closest('header, [role="banner"]')) return 'header';
+    if (node.closest('nav, [role="navigation"]')) return 'nav';
+    if (node.closest('aside, [role="complementary"]')) return 'aside';
+    if (node.closest('footer, [role="contentinfo"]')) return 'footer';
+    if (node.closest('main, [role="main"], article')) return 'main';
+    return 'other';
+  }
+
+  const kfaId = el.dataset ? el.dataset.kfaId : null;
+  const before = (window.__kfaSnap && kfaId && window.__kfaSnap.get(kfaId)) || null;
+  const afterSelf = snapshotStyle(el);
+  const afterParent = el.parentElement ? snapshotStyle(el.parentElement) : null;
+  const selfOutlineWidth = parseFloat(afterSelf.outlineWidth) || 0;
+  const selfHasOutline = afterSelf.outlineStyle !== 'none' && selfOutlineWidth > 0;
+  const parentOutlineWidth = afterParent ? (parseFloat(afterParent.outlineWidth) || 0) : 0;
+  const parentHasRing = Boolean(
+    afterParent
+    && (
+      (afterParent.outlineStyle !== 'none' && parentOutlineWidth > 0)
+      || (before && before.parent && before.parent.boxShadow !== afterParent.boxShadow)
+    )
+  );
+  const selfHasIndicator = before ? hasVisualChange(before.self, afterSelf) : selfHasOutline;
+
+  let outlineContrast = null;
+  if (selfHasOutline) {
+    const oc = parseRgb(afterSelf.outlineColor);
+    const bg = effectiveBg(el.parentElement || el);
+    if (oc && oc.a > 0.1 && bg) {
+      outlineContrast = Math.round(contrast(oc, bg) * 100) / 100;
+    }
+  }
+
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const isCheckOrRadio = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type);
+  const isSkipCandidate = el.tagName === 'A' && /^#.+/.test(el.getAttribute('href') || '');
+  const isFixed = Boolean(el.closest('[style*="position: fixed"], [style*="position:fixed"]'))
+    || cs.position === 'fixed';
+  const hiddenRect = r.width <= 1
+    || r.height <= 1
+    || cs.opacity === '0'
+    || cs.visibility === 'hidden'
+    || r.right <= 0
+    || r.left >= window.innerWidth + 50;
+
+  return {
+    kfaId,
+    tag: el.tagName.toLowerCase(),
+    type: el.type || '',
+    id: el.id || '',
+    path: shortPath(el),
+    text: (
+      el.innerText
+      || el.textContent
+      || el.getAttribute('aria-label')
+      || el.getAttribute('title')
+      || ''
+    ).replace(/\s+/g, ' ').trim().slice(0, 40),
+    region: region(el),
+    isCheckOrRadio,
+    isSkipCandidate,
+    isFixed,
+    hiddenRect,
+    hasIndicator: selfHasIndicator || parentHasRing,
+    parentHasRing,
+    outlineStyle: afterSelf.outlineStyle,
+    outlineWidth: afterSelf.outlineWidth,
+    outlineContrast,
+    topDoc: Math.round(r.top + window.scrollY),
+    rect: { w: Math.round(r.width), h: Math.round(r.height) },
+  };
+}
+
+async function scanTabTraversal(page, maxTabs = DEFAULT_MAX_TABS) {
+  const issues = [];
+  const seenKfa = new Set();
+  let prevMain = null;
+  let tabCount = 0;
+
+  await page.evaluate(() => {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    window.scrollTo(0, 0);
+  });
+
+  for (let i = 0; i < maxTabs; i += 1) {
+    await page.keyboard.press('Tab');
+    const info = await page.evaluate(inspectActiveElementInPage);
+    if (!info) break;
+    const key = info.kfaId || `${info.path}|${info.text}`;
+    if (seenKfa.has(key)) break;
+    seenKfa.add(key);
+    tabCount += 1;
+
+    if (info.hiddenRect && !(info.isCheckOrRadio && info.parentHasRing) && !(info.isSkipCandidate && i < 4)) {
+      issues.push({
+        severity: 'fail',
+        category: 'focus',
+        ruleId: 'hidden-focus-target',
+        message: `화면에 보이지 않는 요소(${info.rect.w}×${info.rect.h})로 키보드 초점이 이동했습니다("${info.text}").`,
+        path: info.path,
+      });
+      continue;
+    }
+
+    if (!info.hasIndicator) {
+      issues.push({
+        severity: 'fail',
+        category: 'focus',
+        ruleId: 'missing-focus-ring',
+        message: `키보드 초점 시 포커스 표시(outline/box-shadow/border 변화)가 없습니다("${info.text}").`,
+        path: info.path,
+      });
+    } else if (info.outlineContrast != null && info.outlineContrast < 3.0) {
+      issues.push({
+        severity: 'review',
+        category: 'focus',
+        ruleId: 'low-contrast-focus-ring',
+        message: `포커스링 명도 대비가 부족합니다(${info.outlineContrast}:1 < 3:1, "${info.text}").`,
+        path: info.path,
+        evidence: { outlineContrast: info.outlineContrast },
+      });
+    }
+
+    if (info.region === 'main' && !info.isFixed) {
+      if (prevMain && info.topDoc < prevMain.topDoc - 220) {
+        issues.push({
+          severity: 'review',
+          category: 'order',
+          ruleId: 'focus-order-jump',
+          message: `본문 내 초점이 위쪽으로 크게 역행했습니다(${prevMain.topDoc}px → ${info.topDoc}px, "${prevMain.text}" → "${info.text}").`,
+          path: info.path,
+        });
+      }
+      prevMain = info;
+    }
+  }
+
+  return { issues, tabCount };
+}
+
+async function scanSkipNavWidths(page, widths = DEFAULT_SKIP_WIDTHS) {
+  const issues = [];
+  const results = [];
+  const origVp = page.viewportSize();
+
+  try {
+    for (const w of widths) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(80);
+      await page.evaluate(() => {
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        window.scrollTo(0, 0);
+      });
+
+      for (let idx = 1; idx <= 2; idx += 1) {
+        await page.keyboard.press('Tab');
+        const link = await page.evaluate(() => {
+          const a = document.activeElement;
+          if (!a || a.tagName !== 'A') return null;
+          const href = a.getAttribute('href') || '';
+          if (!/^#.+/.test(href)) return null;
+          const r = a.getBoundingClientRect();
+          return {
+            txt: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(),
+            href,
+            shown: r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < window.innerHeight,
+          };
+        });
+        if (!link) continue;
+
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(120);
+        const after = await page.evaluate((h) => {
+          let t = null;
+          try {
+            t = document.querySelector(h);
+          } catch (_) {
+            t = null;
+          }
+          const a = document.activeElement;
+          const r = t ? t.getBoundingClientRect() : null;
+          const cs = t ? getComputedStyle(t) : null;
+          const targetVisible = Boolean(
+            t && r && r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'
+          );
+          const focusedOnTarget = Boolean(t && a && (a === t || t.contains(a)));
+          return {
+            exists: Boolean(t),
+            targetVisible,
+            focusedOnTarget,
+            focusedTag: a ? a.tagName.toLowerCase() + (a.id ? `#${a.id}` : '') : '',
+          };
+        }, link.href);
+
+        results.push({ width: w, idx, ...link, after });
+
+        if (!link.shown) {
+          issues.push({
+            severity: 'fail',
+            category: 'skip-nav',
+            ruleId: 'skip-nav-invisible-on-focus',
+            message: `폭 ${w}px에서 건너뛰기 링크("${link.txt}" → ${link.href})가 초점 시 화면에 표시되지 않습니다.`,
+            path: `a[href="${link.href}"]`,
+            evidence: { width: w, href: link.href },
+          });
+        } else if (!after.exists) {
+          issues.push({
+            severity: 'fail',
+            category: 'skip-nav',
+            ruleId: 'skip-nav-target-missing',
+            message: `폭 ${w}px에서 건너뛰기 링크("${link.txt}" → ${link.href})의 대상 요소가 존재하지 않습니다.`,
+            path: `a[href="${link.href}"]`,
+            evidence: { width: w, href: link.href },
+          });
+        } else if (!after.targetVisible) {
+          issues.push({
+            severity: 'fail',
+            category: 'skip-nav',
+            ruleId: 'skip-nav-target-hidden',
+            message: `폭 ${w}px에서 건너뛰기 링크("${link.txt}" → ${link.href})의 대상 영역이 숨겨져 있습니다.`,
+            path: `a[href="${link.href}"]`,
+            evidence: { width: w, href: link.href },
+          });
+        } else if (!after.focusedOnTarget) {
+          issues.push({
+            severity: 'fail',
+            category: 'skip-nav',
+            ruleId: 'skip-nav-focus-not-moved',
+            message: `폭 ${w}px에서 건너뛰기 링크("${link.txt}" → ${link.href}) Enter 후 초점이 대상으로 이동하지 않았습니다(현재: ${after.focusedTag}).`,
+            path: `a[href="${link.href}"]`,
+            evidence: { width: w, href: link.href, focusedTag: after.focusedTag },
+          });
+        }
+
+        await page.evaluate(() => {
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        for (let k = 0; k < idx; k += 1) await page.keyboard.press('Tab');
+      }
+    }
+  } finally {
+    if (origVp && !page.isClosed()) {
+      await page.setViewportSize(origVp).catch(() => {});
+    }
+  }
+
+  return { issues, results };
+}
+
+async function scanSelectArrowDown(page) {
+  const issues = [];
+  const selectIds = await page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll('select').forEach((sel, idx) => {
+      if (sel.disabled || sel.options.length < 2) return;
+      const r = sel.getBoundingClientRect();
+      const cs = getComputedStyle(sel);
+      if (r.width === 0 || r.height === 0 || cs.display === 'none' || cs.visibility === 'hidden') return;
+      const k = `kfa-sel-${idx}`;
+      sel.dataset.kfaSel = k;
+      out.push(k);
+    });
+    return out.slice(0, 10);
+  });
+  if (selectIds.length === 0) return { issues, checked: 0 };
+
+  let navBlocked = false;
+  const blocker = (route) => {
+    if (route.request().isNavigationRequest()) {
+      navBlocked = true;
+    }
+    route.abort('blockedbyclient').catch(() => {});
+  };
+  await page.route('**/*', blocker);
+
+  try {
+    for (const sid of selectIds) {
+      navBlocked = false;
+      const before = await page.evaluate((k) => {
+        const el = document.querySelector(`select[data-kfa-sel="${k}"]`);
+        if (!el) return null;
+        const origIdx = el.selectedIndex;
+        const blockedBefore = Number(window.__kwcagBlockedSubmits || 0);
+        window.__kfaSelectSubmitBlocked = false;
+        const form = el.form;
+        if (form && !form.__kfaOrigSubmit) {
+          form.__kfaOrigSubmit = form.submit;
+          form.submit = () => {
+            window.__kfaSelectSubmitBlocked = true;
+          };
+        }
+        el.focus();
+        return {
+          origIdx,
+          blockedBefore,
+          path: el.id ? `select#${el.id}` : `select[name="${el.name || ''}"]`,
+        };
+      }, sid);
+      if (!before) continue;
+
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(120);
+
+      const after = await page.evaluate(({ k, blockedBefore }) => {
+        const el = document.querySelector(`select[data-kfa-sel="${k}"]`);
+        const active = document.activeElement;
+        const submitBlocked = Boolean(window.__kfaSelectSubmitBlocked)
+          || Number(window.__kwcagBlockedSubmits || 0) > blockedBefore;
+        if (el && el.form && el.form.__kfaOrigSubmit) {
+          el.form.submit = el.form.__kfaOrigSubmit;
+          delete el.form.__kfaOrigSubmit;
+        }
+        return {
+          stillFocused: Boolean(el && active === el),
+          activeTag: active ? active.tagName.toLowerCase() + (active.id ? `#${active.id}` : '') : '',
+          submitBlocked,
+        };
+      }, { k: sid, blockedBefore: before.blockedBefore });
+
+      if (navBlocked || after.submitBlocked || !after.stillFocused) {
+        issues.push({
+          severity: 'fail',
+          category: 'keyboard',
+          ruleId: 'select-arrow-focus-jump',
+          message: `<select> ArrowDown 입력 시 ${navBlocked || after.submitBlocked ? '의도치 않은 이동/제출이 발생했습니다.' : `초점이 이탈했습니다(현재: ${after.activeTag}).`}`,
+          path: before.path,
+        });
+      }
+
+      await page.evaluate(({ k, idx }) => {
+        const el = document.querySelector(`select[data-kfa-sel="${k}"]`);
+        if (el) el.selectedIndex = idx;
+      }, { k: sid, idx: before.origIdx });
+    }
+  } finally {
+    await page.unroute('**/*', blocker).catch(() => {});
+  }
+
+  return { issues, checked: selectIds.length };
+}
+
+async function scanPopupTriggers(page, triggerSelectors = []) {
+  const issues = [];
+  for (const sel of triggerSelectors) {
+    const loc = page.locator(sel).first();
+    if ((await loc.count()) === 0) continue;
+    await loc.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(250);
+
+    const openState = await page.evaluate((triggerSel) => {
+      const trigger = document.querySelector(triggerSel);
+      const dialogs = Array.from(
+        document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open], .modal, .layer_popup, .layer-popup, .popup')
+      ).filter((d) => {
+        const r = d.getBoundingClientRect();
+        const cs = getComputedStyle(d);
+        return r.width > 50 && r.height > 50 && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+      });
+      const dlg = dialogs[dialogs.length - 1] || null;
+      if (!dlg) return { opened: false };
+      dlg.dataset.kfaDialog = 'active';
+      const active = document.activeElement;
+      return {
+        opened: true,
+        hasRoleDialog: dlg.getAttribute('role') === 'dialog' || dlg.tagName === 'DIALOG',
+        focusEntered: Boolean(active && (active === dlg || dlg.contains(active))),
+        triggerExists: Boolean(trigger),
+      };
+    }, sel);
+
+    if (!openState.opened) continue;
+    if (!openState.hasRoleDialog) {
+      issues.push({
+        severity: 'review',
+        category: 'dialog',
+        ruleId: 'dialog-missing-role',
+        message: `레이어 팝업(${sel})에 role="dialog"가 누락되었습니다.`,
+        path: sel,
+      });
+    }
+    if (!openState.focusEntered) {
+      issues.push({
+        severity: 'fail',
+        category: 'dialog',
+        ruleId: 'dialog-focus-not-entered',
+        message: `레이어 팝업(${sel}) 열림 후 초점이 팝업 내부로 이동하지 않았습니다.`,
+        path: sel,
+      });
+    }
+
+    let escaped = false;
+    for (let i = 0; i < 15; i += 1) {
+      await page.keyboard.press('Tab');
+      const inside = await page.evaluate(() => {
+        const dlg = document.querySelector('[data-kfa-dialog="active"]');
+        const a = document.activeElement;
+        return Boolean(dlg && a && (a === dlg || dlg.contains(a)));
+      });
+      if (!inside) {
+        escaped = true;
+        break;
+      }
+    }
+    if (escaped) {
+      issues.push({
+        severity: 'fail',
+        category: 'dialog',
+        ruleId: 'dialog-focus-escaped',
+        message: `레이어 팝업(${sel}) 내부 Tab 순회 시 배경으로 초점이 벗어났습니다.`,
+        path: sel,
+      });
+    }
+
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    const closedState = await page.evaluate((triggerSel) => {
+      const trigger = document.querySelector(triggerSel);
+      const dlg = document.querySelector('[data-kfa-dialog="active"]');
+      let stillOpen = false;
+      if (dlg) {
+        const r = dlg.getBoundingClientRect();
+        const cs = getComputedStyle(dlg);
+        stillOpen = r.width > 50 && r.height > 50 && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+        delete dlg.dataset.kfaDialog;
+      }
+      return { stillOpen, returned: Boolean(trigger && document.activeElement === trigger) };
+    }, sel);
+
+    if (closedState.stillOpen) {
+      issues.push({
+        severity: 'fail',
+        category: 'dialog',
+        ruleId: 'dialog-esc-not-closed',
+        message: `레이어 팝업(${sel})이 Esc 키로 닫히지 않았습니다.`,
+        path: sel,
+      });
+    } else if (!closedState.returned) {
+      issues.push({
+        severity: 'fail',
+        category: 'dialog',
+        ruleId: 'dialog-focus-not-returned',
+        message: `레이어 팝업(${sel}) 닫힘 후 초점이 원래 트리거로 복귀하지 않았습니다.`,
+        path: sel,
+      });
+    }
+  }
+  return { issues };
+}
+
+function toStandardIssues(rawIssues, { viewport = 'desktop', url = null } = {}) {
+  return rawIssues.map((raw) => {
+    const meta = RULE_META[raw.ruleId] || { kwcag: [], wcag: [] };
+    return {
+      auditor: 'keyboard-focus',
+      ruleId: raw.ruleId,
+      kwcag: meta.kwcag,
+      wcag: meta.wcag,
+      severity: raw.severity === 'fail' ? 'defect' : 'review',
+      viewport,
+      url,
+      selector: raw.path || null,
+      message: raw.message,
+      evidence: {
+        category: raw.category,
+        ...(raw.evidence || {}),
+      },
+    };
+  });
+}
+
+const auditor = {
+  id: 'keyboard-focus',
+  order: 90,
+  supportedViewports: ['desktop'],
+  mutatesPage: true,
+  dependsOn: [],
+  async auditPage({ page, url, viewport, config }) {
+    const rules = config?.rules || {};
+    const maxTabs = rules.maxTabs ?? DEFAULT_MAX_TABS;
+    const skipNavWidths = Array.isArray(rules.skipNavWidths) ? rules.skipNavWidths : DEFAULT_SKIP_WIDTHS;
+    const popupTriggers = Array.isArray(rules.popupTriggers) ? rules.popupTriggers : [];
+
+    const prep = await page.evaluate(prepareFocusAuditInPage);
+    const tabRes = await scanTabTraversal(page, maxTabs);
+    const selRes = await scanSelectArrowDown(page);
+    const skipRes = skipNavWidths.length > 0
+      ? await scanSkipNavWidths(page, skipNavWidths)
+      : { issues: [], results: [] };
+    const popRes = popupTriggers.length > 0
+      ? await scanPopupTriggers(page, popupTriggers)
+      : { issues: [] };
+
+    const rawIssues = [
+      ...prep.issues,
+      ...tabRes.issues,
+      ...selRes.issues,
+      ...skipRes.issues,
+      ...popRes.issues,
+    ];
+    const issues = toStandardIssues(rawIssues, { viewport, url });
+
+    return {
+      issues,
+      data: {
+        tabCount: tabRes.tabCount,
+        selectsChecked: selRes.checked,
+        skipResults: skipRes.results,
+      },
+      meta: {
+        tabCount: tabRes.tabCount,
+        selectsChecked: selRes.checked,
+      },
+    };
+  },
+};
+
+module.exports = {
+  auditor,
+  prepareFocusAuditInPage,
+  scanTabTraversal,
+  scanSkipNavWidths,
+  scanSelectArrowDown,
+  scanPopupTriggers,
+  toStandardIssues,
+  RULE_META,
+};

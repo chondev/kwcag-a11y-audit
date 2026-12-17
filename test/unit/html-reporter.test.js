@@ -1,0 +1,57 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { createPageResult, createSuiteResult } = require('../../src/core/schema');
+const { formatHtml, writeReports } = require('../../src/reporters');
+
+describe('html-reporter', () => {
+  it('generates self-contained accessible HTML and safely escapes HTML and script closing tags', () => {
+    const suite = createSuiteResult({
+      meta: { viewports: ['desktop'], checks: ['axe', 'contrast'] },
+      preflight: {
+        markup: { ok: false, status: 'skipped', reason: 'Java runtime missing' },
+      },
+      pages: [
+        createPageResult({
+          url: 'https://example.com/page',
+          viewport: 'desktop',
+          title: '<script>alert(1)</script>',
+          httpStatus: 200,
+          issues: [
+            {
+              auditor: 'contrast',
+              ruleId: 'contrast-below',
+              kwcag: ['8-1'],
+              wcag: ['1.4.3'],
+              severity: 'defect',
+              selector: 'p#lead',
+              message: 'Low contrast </script><img src=x onerror=alert(1)>',
+            },
+          ],
+        }),
+      ],
+    });
+
+    const html = formatHtml(suite);
+    assert.match(html, /<!DOCTYPE html>/);
+    assert.match(html, /<a class="skip-link" href="#main-content">/);
+    assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    // Embedded JSON must escape '<' to '\u003c' so '</script>' cannot break out of script tag
+    assert.equal(html.includes('</script><img'), false);
+    assert.match(html, /\\u003c\/script\\u003e/);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwcag-html-'));
+    try {
+      const written = writeReports(suite, { outputDir: tmpDir, formats: ['json', 'markdown', 'html'] });
+      assert.equal(fs.existsSync(written.json), true);
+      assert.equal(fs.existsSync(written.markdown), true);
+      assert.equal(fs.existsSync(written.html), true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
