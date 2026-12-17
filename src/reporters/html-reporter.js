@@ -464,7 +464,7 @@ function formatHtml(suiteResult) {
 
       function renderUrl(u) {
         const s = String(u == null ? '' : u).trim();
-        if (!/^https?:\/\//i.test(s)) return esc(s);
+        if (!new RegExp('^https?://', 'i').test(s)) return esc(s);
         const safe = esc(s);
         return '<a class="url-link" href="' + safe + '" target="_blank" rel="noopener noreferrer" title="새 창 열림">'
           + safe + '<span class="sr-only"> (새 창 열림)</span></a>';

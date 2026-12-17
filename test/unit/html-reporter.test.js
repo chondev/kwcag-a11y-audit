@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { createPageResult, createSuiteResult } = require('../../src/core/schema');
@@ -44,6 +45,11 @@ describe('html-reporter', () => {
     // Embedded JSON must escape '<' to '\u003c' so '</script>' cannot break out of script tag
     assert.equal(html.includes('</script><img'), false);
     assert.match(html, /\\u003c\/script\\u003e/);
+
+    // Ensure inline report <script> parses cleanly as valid JS
+    const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scriptMatches.length, 1);
+    assert.doesNotThrow(() => new vm.Script(scriptMatches[0][1]));
 
     // Ensure non-http(s) URLs are never rendered as clickable links
     const unsafeSuite = createSuiteResult({
