@@ -23,9 +23,11 @@ function safeJsonForScript(data) {
 
 function collectAllIssues(suiteResult) {
   const out = [];
+  let seq = 1;
   for (const page of suiteResult.pages || []) {
     for (const issue of page.issues || []) {
       out.push({
+        no: seq++,
         scope: 'page',
         url: issue.url || page.url,
         viewport: issue.viewport || page.viewport,
@@ -42,6 +44,7 @@ function collectAllIssues(suiteResult) {
   }
   for (const issue of suiteResult.suiteIssues || []) {
     out.push({
+      no: seq++,
       scope: 'suite',
       url: issue.url || '(전체 교차)',
       viewport: issue.viewport || 'all',
@@ -323,7 +326,8 @@ function formatHtml(suiteResult) {
       .filters { display: grid; grid-template-columns: 1fr; gap: 10px; }
       .filter-field select, .filter-field input { width: 100%; min-width: 0; }
       .issues-table thead { display: none; }
-      .issues-table, .issues-table tbody, .issues-table tr, .issues-table td { display: block; width: 100%; }
+      .issues-table, .issues-table caption, .issues-table tbody, .issues-table tr, .issues-table td { display: block; width: 100%; }
+      .issues-table caption { margin-bottom: 10px; white-space: normal; }
       .issues-table tr {
         border: 1px solid var(--border);
         border-radius: 6px;
@@ -338,7 +342,9 @@ function formatHtml(suiteResult) {
         flex-wrap: wrap;
         gap: 6px;
         align-items: baseline;
+        text-align: left;
       }
+      .issues-table td.num { text-align: left; }
       .issues-table td::before {
         content: attr(data-label);
         font-weight: 600;
@@ -438,7 +444,7 @@ function formatHtml(suiteResult) {
         </div>
         <div class="filter-field">
           <label for="f-query">검색</label>
-          <input id="f-query" type="search" placeholder="URL, 규칙 ID, 선택자, 내용 검색...">
+          <input id="f-query" type="search" placeholder="#번호, URL, 규칙 ID, 선택자, 내용 검색...">
         </div>
       </div>
       <div id="issue-count" class="result-count" aria-live="polite"></div>
@@ -447,6 +453,7 @@ function formatHtml(suiteResult) {
           <caption>필터링된 접근성 점검 이슈 상세 목록</caption>
           <thead>
             <tr>
+              <th scope="col" class="num">번호</th>
               <th scope="col">심각도</th>
               <th scope="col">점검기</th>
               <th scope="col">규칙</th>
@@ -524,15 +531,19 @@ function formatHtml(suiteResult) {
           if (aud !== 'all' && item.auditor !== aud) return false;
           if (vp !== 'all' && item.viewport !== vp) return false;
           if (q) {
-            const hay = [item.url, item.ruleId, item.selector, item.message, (item.kwcag || []).join(' ')].join(' ').toLowerCase();
-            if (!hay.includes(q)) return false;
+            if (new RegExp('^#[0-9]+$').test(q)) {
+              if (('#' + item.no) !== q) return false;
+            } else {
+              const hay = ['#' + item.no, item.url, item.ruleId, item.selector, item.message, (item.kwcag || []).join(' ')].join(' ').toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
           }
           return true;
         });
 
         countEl.textContent = '전체 ' + issues.length + '건 중 ' + filtered.length + '건 표시';
         if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td class="empty-row" colspan="7">조건에 맞는 이슈가 없습니다.</td></tr>';
+          tbody.innerHTML = '<tr><td class="empty-row" colspan="8">조건에 맞는 이슈가 없습니다.</td></tr>';
           return;
         }
         tbody.innerHTML = filtered.map((item) => {
@@ -540,6 +551,7 @@ function formatHtml(suiteResult) {
           const target = '<div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '');
           const label = sevLabels[item.severity] || item.severity;
           return '<tr>'
+            + '<td class="num" data-label="번호"><strong>#' + esc(item.no) + '</strong></td>'
             + '<td data-label="심각도"><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
             + '<td data-label="점검기"><code>' + esc(item.auditor) + '</code></td>'
             + '<td data-label="규칙"><code>' + esc(item.ruleId) + '</code></td>'

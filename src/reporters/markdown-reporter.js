@@ -172,13 +172,16 @@ function formatMarkdown(suiteResult) {
     lines.push('');
   }
 
+  const totalPageIssues = pages.reduce((sum, p) => sum + ((p.issues || []).length), 0);
+
   if (suiteIssues.length > 0) {
     lines.push('## 5. 전체 페이지 교차 이슈', '');
-    lines.push('| 심각도 | 점검기 | 규칙 | KWCAG | 내용 |');
-    lines.push('|---|---|---|---|---|');
+    lines.push('| 번호 | 심각도 | 점검기 | 규칙 | KWCAG | 내용 |');
+    lines.push('|---:|---|---|---|---|---|');
+    let suiteSeq = totalPageIssues + 1;
     for (const issue of suiteIssues) {
       lines.push(
-        `| ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${escapeCell(issue.message)} |`
+        `| #${suiteSeq++} | ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${escapeCell(issue.message)} |`
       );
     }
     lines.push('');
@@ -188,6 +191,7 @@ function formatMarkdown(suiteResult) {
   if (pages.length === 0) {
     lines.push('_점검된 페이지가 없습니다._', '');
   } else {
+    let pageSeq = 1;
     for (const page of pages) {
       lines.push(`### [${formatViewport(page.viewport)}] ${page.url}`, '');
       lines.push(
@@ -205,11 +209,11 @@ function formatMarkdown(suiteResult) {
       lines.push('');
 
       if (page.issues && page.issues.length > 0) {
-        lines.push('| 심각도 | 점검기 | 규칙 | KWCAG | 선택자 | 내용 |');
-        lines.push('|---|---|---|---|---|---|');
+        lines.push('| 번호 | 심각도 | 점검기 | 규칙 | KWCAG | 선택자 | 내용 |');
+        lines.push('|---:|---|---|---|---|---|---|');
         for (const issue of page.issues) {
           lines.push(
-            `| ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${issue.selector ? `\`${escapeCell(issue.selector)}\`` : '-'} | ${escapeCell(issue.message)} |`
+            `| #${pageSeq++} | ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${issue.selector ? `\`${escapeCell(issue.selector)}\`` : '-'} | ${escapeCell(issue.message)} |`
           );
         }
         lines.push('');
