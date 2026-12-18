@@ -102,6 +102,7 @@ npx kwcag-audit ui --port 3100 --out ./a11y-results --open
 ```
 
 - 기본 호스트는 `127.0.0.1`(로컬 전용)이며, 동시 1건 실행 제한·선언형 사전 동작(`click`/`wait`)·출력 폴더 경로 이탈 차단으로 안전하게 동작합니다.
+- 웹 UI·CLI 모두 **규격 수준(`--standard`: `kwcag22` / `wcag21a` / `wcag22aa` / `strict`)**과 **점검 강도 프리셋(`--profile`: `quick` / `standard` / `thorough`)**을 선택할 수 있으며, 선택한 기준이 JSON·Markdown·HTML 리포트에 함께 기록됩니다.
 
 ### 3. Node.js API / Playwright CI 연동
 
@@ -187,6 +188,8 @@ Options:
   --mobile                     mobile 뷰포트 실행
   --all-viewports              설정된 모든 뷰포트 실행
   --device <name>              Playwright 모바일 디바이스명 (기본: iPhone 12)
+  --standard <level>           규격 수준: kwcag22 | wcag21a | wcag22aa | strict (기본: kwcag22)
+  --profile <name>             점검 강도 프리셋: quick | standard | thorough (기본: standard)
   --checks <list>              실행할 auditor 목록 (쉼표 구분)
   --format <list>              리포트 포맷: json,markdown,html (기본: json,markdown)
   --fail-on <level>            실패 종료코드(1) 기준: defect | review | none

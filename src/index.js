@@ -1,7 +1,7 @@
 'use strict';
 
 const { loadConfig } = require('./config/load-config');
-const { createDefaultConfig } = require('./config/defaults');
+const { createDefaultConfig, STANDARDS, PROFILES } = require('./config/defaults');
 const sitemap = require('./config/sitemap');
 const { runSuite, auditPage } = require('./core/page-runner');
 const { discoverUrls } = require('./core/discover');
@@ -20,6 +20,8 @@ module.exports = {
   startUiServer,
   loadConfig,
   createDefaultConfig,
+  STANDARDS,
+  PROFILES,
   sitemap,
   baseline,
   auditors,

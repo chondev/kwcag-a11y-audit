@@ -33,6 +33,8 @@ describe('Web UI unit helpers', () => {
     const html = renderUiHtml({ version: '0.1.0', outputDir: './a11y-results' });
     assert.match(html, /<html lang="ko">/);
     assert.match(html, /href="#main-content"/);
+    assert.match(html, /id="opt-standard"/);
+    assert.match(html, /id="opt-profile"/);
     assert.match(html, /aria-live="polite"/);
 
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
@@ -63,5 +65,11 @@ describe('Web UI unit helpers', () => {
     assert.throws(() => validatePreAuditSteps([{ action: 'wait', ms: 99999 }]), /between 50 and 10000/);
     assert.throws(() => validateAuditPayload({ urls: ['file:///etc/passwd'] }), /Only http/);
     assert.throws(() => validateAuditPayload({ urls: [] }), /At least one valid/);
+    assert.throws(() => validateAuditPayload({ urls: ['https://example.com'], standard: 'bad' }), /Invalid standard/);
+    assert.throws(() => validateAuditPayload({ urls: ['https://example.com'], profile: 'bad' }), /Invalid profile/);
+    const okPayload = validateAuditPayload({ urls: ['https://example.com'], standard: 'strict', profile: 'thorough' });
+    assert.equal(okPayload.standard, 'strict');
+    assert.equal(okPayload.profile, 'thorough');
+    assert.equal(okPayload.options.expandTabs, true);
   });
 });

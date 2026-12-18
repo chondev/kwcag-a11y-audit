@@ -2,13 +2,15 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { createDefaultConfig } = require('./defaults');
+const { createDefaultConfig, STANDARDS, PROFILES } = require('./defaults');
 const { loadSitemapUrls } = require('./sitemap');
 
 const VALID_FAIL_ON = new Set(['defect', 'review', 'none']);
 const VALID_READ_ONLY_GUARDS = new Set(['strict', 'navigation-only', 'off']);
 const VALID_AUTH_TYPES = new Set(['none', 'storageState', 'custom']);
 const VALID_FORMATS = new Set(['json', 'markdown', 'md', 'html']);
+const VALID_STANDARDS = new Set(Object.keys(STANDARDS));
+const VALID_PROFILES = new Set(Object.keys(PROFILES));
 
 function isHttpUrl(value) {
   return typeof value === 'string' && /^https?:\/\//i.test(value.trim());
@@ -235,6 +237,12 @@ function mergeViewports(baseViewports, fileViewports, overrideViewports, cliOpti
 }
 
 function validateConfig(config) {
+  if (!VALID_STANDARDS.has(config.standard)) {
+    throw new Error(`Invalid standard: "${config.standard}". Allowed: ${[...VALID_STANDARDS].join(', ')}`);
+  }
+  if (!VALID_PROFILES.has(config.profile)) {
+    throw new Error(`Invalid profile: "${config.profile}". Allowed: ${[...VALID_PROFILES].join(', ')}`);
+  }
   if (!VALID_FAIL_ON.has(config.options.failOn)) {
     throw new Error(`Invalid options.failOn: "${config.options.failOn}". Allowed: defect, review, none`);
   }
@@ -300,7 +308,20 @@ async function loadConfig({
   ];
   const plugins = loadPlugins(rawPlugins, configDir);
 
-  const checksInput = cliOptions.checks ?? overrides.checks ?? fileConfig.checks ?? defaults.checks;
+  const standard = String(
+    cliOptions.standard ?? overrides.standard ?? fileConfig.standard ?? defaults.standard
+  ).trim().toLowerCase();
+  const profile = String(
+    cliOptions.profile ?? overrides.profile ?? fileConfig.profile ?? defaults.profile
+  ).trim().toLowerCase();
+
+  const standardPreset = STANDARDS[standard];
+  const profilePreset = PROFILES[profile];
+
+  const checksInput = cliOptions.checks
+    ?? overrides.checks
+    ?? fileConfig.checks
+    ?? (profilePreset ? profilePreset.checks : defaults.checks);
   const checks = Array.isArray(checksInput) ? [...checksInput] : [];
   if (!cliOptions.checks) {
     for (const plugin of plugins) {
@@ -312,6 +333,7 @@ async function loadConfig({
 
   const options = {
     ...defaults.options,
+    ...(profilePreset ? profilePreset.options : {}),
     ...(fileConfig.options || {}),
     ...(overrides.options || {}),
     ...(cliOptions.options || {}),
@@ -340,6 +362,7 @@ async function loadConfig({
 
   const rules = {
     ...defaults.rules,
+    ...(standardPreset ? { axeTags: [...standardPreset.axeTags] } : {}),
     ...(fileConfig.rules || {}),
     ...(overrides.rules || {}),
     ...(cliOptions.rules || {}),
@@ -390,6 +413,8 @@ async function loadConfig({
     plugins,
     beforeAudit,
     afterAudit,
+    standard,
+    profile,
     outputDir,
     viewports,
     checks,

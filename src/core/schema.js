@@ -174,6 +174,8 @@ function createSuiteResult({
       finishedAt: meta.finishedAt || new Date().toISOString(),
       elapsedMs: typeof meta.elapsedMs === 'number' ? Math.max(0, Math.round(meta.elapsedMs)) : 0,
       toolVersion: meta.toolVersion || '0.1.0',
+      ...(meta.standard ? { standard: String(meta.standard) } : {}),
+      ...(meta.profile ? { profile: String(meta.profile) } : {}),
       viewports: meta.viewports || [],
       checks: meta.checks || [],
       recoveries: meta.recoveries || 0,

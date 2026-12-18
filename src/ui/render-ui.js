@@ -435,6 +435,31 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
 
     <section class="card" aria-labelledby="sec-options">
       <h2 id="sec-options">2. 점검 옵션 및 실행</h2>
+
+      <fieldset style="margin-bottom: 14px;">
+        <legend>검증 수준 및 점검 강도 프리셋</legend>
+        <div class="row" style="margin-top: 4px;">
+          <div class="field grow">
+            <label for="opt-standard">규격 수준 (WCAG / KWCAG)</label>
+            <select id="opt-standard">
+              <option value="kwcag22" selected>KWCAG 2.2 표준 (WCAG 2.1 AA · 기본)</option>
+              <option value="wcag21a">최소 기준 (WCAG 2.1 A)</option>
+              <option value="wcag22aa">WCAG 2.2 AA 확장</option>
+              <option value="strict">엄격 (WCAG 2.2 AA + Best Practice)</option>
+            </select>
+          </div>
+          <div class="field grow">
+            <label for="opt-profile">점검 강도 프리셋</label>
+            <select id="opt-profile">
+              <option value="quick">빠른 점검 (핵심 3종: axe · heading-title · kwcag-dom)</option>
+              <option value="standard" selected>표준 (KWCAG 2.2 기본 6종)</option>
+              <option value="thorough">심사 대비 정밀 (7종 전체 + 포커스 명도 + 비활성 탭 확장)</option>
+            </select>
+          </div>
+        </div>
+        <p class="hint">강도 프리셋을 바꾸면 아래 점검 항목과 옵션이 자동 설정되며, 이후 개별 항목을 자유롭게 조정할 수 있습니다.</p>
+      </fieldset>
+
       <div class="options-grid">
         <fieldset>
           <legend>뷰포트</legend>
@@ -556,12 +581,43 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
       const btnDeselectAll = document.getElementById('btn-deselect-all');
       const btnApplyDiscovered = document.getElementById('btn-apply-discovered');
 
+      const optStandard = document.getElementById('opt-standard');
+      const optProfile = document.getElementById('opt-profile');
       const vpDesktop = document.getElementById('vp-desktop');
       const vpMobile = document.getElementById('vp-mobile');
       const optGuard = document.getElementById('opt-guard');
       const optTimeout = document.getElementById('opt-timeout');
       const optExpandTabs = document.getElementById('opt-expand-tabs');
       const optIncludeStates = document.getElementById('opt-include-states');
+
+      const PROFILE_PRESETS = {
+        quick: {
+          checks: ['axe', 'heading-title', 'kwcag-dom'],
+          expandTabs: false,
+          includeStates: false,
+        },
+        standard: {
+          checks: ['markup', 'axe', 'heading-title', 'target-size', 'kwcag-dom', 'keyboard-focus'],
+          expandTabs: false,
+          includeStates: false,
+        },
+        thorough: {
+          checks: ['markup', 'axe', 'heading-title', 'target-size', 'kwcag-dom', 'keyboard-focus', 'contrast'],
+          expandTabs: true,
+          includeStates: true,
+        },
+      };
+
+      optProfile.addEventListener('change', function () {
+        const preset = PROFILE_PRESETS[optProfile.value];
+        if (!preset) return;
+        const set = new Set(preset.checks);
+        document.querySelectorAll('input[name="check"]').forEach(function (cb) {
+          cb.checked = set.has(cb.value);
+        });
+        optExpandTabs.checked = preset.expandTabs;
+        optIncludeStates.checked = preset.includeStates;
+      });
       const preStepsContainer = document.getElementById('pre-steps-container');
       const btnAddClickStep = document.getElementById('btn-add-click-step');
       const btnAddWaitStep = document.getElementById('btn-add-wait-step');
@@ -875,6 +931,8 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
             body: JSON.stringify({
               urls: urls,
               viewports: viewports,
+              standard: optStandard.value,
+              profile: optProfile.value,
               checks: checks,
               preAuditSteps: collectPreAuditSteps(),
               options: {

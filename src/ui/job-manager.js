@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadConfig } = require('../config/load-config');
+const { STANDARDS, PROFILES } = require('../config/defaults');
 const { runSuite } = require('../core/page-runner');
 const { writeReports } = require('../reporters');
 
@@ -124,6 +125,8 @@ function listSavedReports(outputDir) {
       finishedAt: parsed.meta?.finishedAt || null,
       elapsedMs: parsed.meta?.elapsedMs ?? null,
       viewports: parsed.meta?.viewports || [],
+      standard: parsed.meta?.standard || null,
+      profile: parsed.meta?.profile || null,
       executionStatus: parsed.executionStatus || null,
       evaluationStatus: parsed.evaluationStatus || null,
       pagesTotal: parsed.summary.pagesTotal ?? parsed.pages.length,
@@ -183,6 +186,16 @@ function validateAuditPayload(payload) {
     viewports.desktop = { width: 1400, height: 900 };
   }
 
+  const standard = String(payload.standard || 'kwcag22').trim().toLowerCase();
+  if (!STANDARDS[standard]) {
+    throw new Error(`Invalid standard: "${payload.standard}". Allowed: ${Object.keys(STANDARDS).join(', ')}`);
+  }
+
+  const profile = String(payload.profile || 'standard').trim().toLowerCase();
+  if (!PROFILES[profile]) {
+    throw new Error(`Invalid profile: "${payload.profile}". Allowed: ${Object.keys(PROFILES).join(', ')}`);
+  }
+
   const checks = Array.isArray(payload.checks) && payload.checks.length > 0
     ? payload.checks.map((c) => String(c).trim()).filter(Boolean)
     : undefined;
@@ -199,17 +212,22 @@ function validateAuditPayload(payload) {
   }
 
   const preAuditSteps = validatePreAuditSteps(payload.preAuditSteps);
+  const profileOpts = PROFILES[profile].options;
 
   return {
     urls,
     viewports,
+    standard,
+    profile,
     checks,
     options: {
       timeoutMs,
       readOnlyGuard,
-      expandTabs: Boolean(opts.expandTabs),
-      withContrast: Boolean(opts.withContrast || (checks && checks.includes('contrast'))),
-      includeStates: Boolean(opts.includeStates),
+      expandTabs: opts.expandTabs !== undefined ? Boolean(opts.expandTabs) : Boolean(profileOpts.expandTabs),
+      withContrast: opts.withContrast !== undefined
+        ? Boolean(opts.withContrast || (checks && checks.includes('contrast')))
+        : Boolean(profileOpts.withContrast || (checks && checks.includes('contrast'))),
+      includeStates: opts.includeStates !== undefined ? Boolean(opts.includeStates) : Boolean(profileOpts.includeStates),
       formats: ['json', 'markdown', 'html'],
     },
     preAuditSteps,
@@ -313,6 +331,8 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
           overrides: {
             urls: validated.urls,
             viewports: validated.viewports,
+            standard: validated.standard,
+            profile: validated.profile,
             ...(validated.checks ? { checks: validated.checks } : {}),
             outputDir: resolvedOutDir,
             options: validated.options,

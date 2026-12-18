@@ -5,7 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 const pkg = require('../../package.json');
 const { listAuditors } = require('../auditors');
-const { DEFAULT_CHECKS } = require('../config/defaults');
+const { DEFAULT_CHECKS, STANDARDS, PROFILES } = require('../config/defaults');
 const { discoverUrls } = require('../core/discover');
 const { createJobManager, isSafeReportFileName } = require('./job-manager');
 const { renderUiHtml } = require('./render-ui');
@@ -109,6 +109,8 @@ function createUiServer({ outputDir = './a11y-results' } = {}) {
           version: pkg.version,
           outputDir: resolvedOutDir,
           activeJobId: jobManager.getActiveJobId(),
+          standards: Object.values(STANDARDS),
+          profiles: Object.values(PROFILES),
           auditors,
         });
         return;

@@ -9,6 +9,8 @@ describe('CLI argument parser', () => {
     const parsed = parseCliArgs([
       'https://example.com',
       '--mobile',
+      '--standard=wcag22aa',
+      '--profile=thorough',
       '--checks=axe,target-size',
       '--fail-on=review',
       '--timeout=15000',
@@ -18,6 +20,8 @@ describe('CLI argument parser', () => {
 
     assert.deepEqual(parsed.cliOptions.urls, ['https://example.com']);
     assert.equal(parsed.cliOptions.mobile, true);
+    assert.equal(parsed.cliOptions.standard, 'wcag22aa');
+    assert.equal(parsed.cliOptions.profile, 'thorough');
     assert.deepEqual(parsed.cliOptions.checks, ['axe', 'target-size']);
     assert.equal(parsed.cliOptions.options.failOn, 'review');
     assert.equal(parsed.cliOptions.options.timeoutMs, 15000);

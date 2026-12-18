@@ -20,6 +20,8 @@ module.exports = {
   // sitemap: { url: 'http://localhost:3000/sitemap.xml', include: [], exclude: [], maxUrls: 50 },
   // plugins: ['./plugins/custom-auditor.js'],
   outputDir: './a11y-results',
+  standard: 'kwcag22', // 'kwcag22' | 'wcag21a' | 'wcag22aa' | 'strict'
+  profile: 'standard', // 'quick' | 'standard' | 'thorough'
   viewports: {
     desktop: { width: 1400, height: 900 },
     mobile: { device: 'iPhone 12' },

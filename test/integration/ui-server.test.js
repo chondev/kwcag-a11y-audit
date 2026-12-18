@@ -79,6 +79,8 @@ describe('Local Web UI server integration', () => {
     assert.equal(metaRes.status, 200);
     const meta = await metaRes.json();
     assert.equal(meta.auditors.some((a) => a.id === 'axe'), true);
+    assert.equal(meta.standards.some((s) => s.id === 'kwcag22'), true);
+    assert.equal(meta.profiles.some((p) => p.id === 'thorough'), true);
 
     const discRes = await fetch(`${ui.url}/api/discover`, {
       method: 'POST',
@@ -95,6 +97,8 @@ describe('Local Web UI server integration', () => {
       body: JSON.stringify({
         urls: [`${targetBaseUrl}/`],
         viewports: ['desktop'],
+        standard: 'wcag22aa',
+        profile: 'quick',
         checks: ['heading-title', 'kwcag-dom'],
         preAuditSteps: [{ action: 'click', selector: '#dismiss-banner', optional: true }],
       }),
@@ -122,6 +126,8 @@ describe('Local Web UI server integration', () => {
     assert.equal(reportJsonRes.status, 200);
     const reportJson = await reportJsonRes.json();
     assert.equal(reportJson.pages[0].title, '배너 닫힘 | UI Target Fixture');
+    assert.equal(reportJson.meta.standard, 'wcag22aa');
+    assert.equal(reportJson.meta.profile, 'quick');
 
     // Verify history listing & report HTML serving
     const listRes = await fetch(`${ui.url}/api/reports`);

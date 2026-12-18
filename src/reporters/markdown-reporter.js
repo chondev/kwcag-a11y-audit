@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { STANDARDS, PROFILES } = require('../config/defaults');
 
 const SEVERITY_LABELS = Object.freeze({
   defect: '확정 결함',
@@ -88,6 +89,14 @@ function formatMarkdown(suiteResult) {
   lines.push(`- **시작 시각**: ${meta.startedAt || '-'}`);
   lines.push(`- **종료 시각**: ${meta.finishedAt || '-'}`);
   lines.push(`- **소요 시간**: ${meta.elapsedMs ?? 0} ms`);
+  if (meta.standard) {
+    const stdLabel = STANDARDS[meta.standard]?.label || meta.standard;
+    lines.push(`- **규격 수준**: ${stdLabel} (\`${escapeCell(meta.standard)}\`)`);
+  }
+  if (meta.profile) {
+    const profLabel = PROFILES[meta.profile]?.label || meta.profile;
+    lines.push(`- **점검 강도**: ${profLabel} (\`${escapeCell(meta.profile)}\`)`);
+  }
   lines.push(`- **뷰포트**: ${(meta.viewports || []).map(formatViewport).join(', ') || '-'}`);
   lines.push(`- **점검 항목**: ${(meta.checks || []).join(', ') || '-'}`);
   lines.push(`- **실행 상태**: ${formatStatus(suiteResult.executionStatus, EXECUTION_LABELS)}`);

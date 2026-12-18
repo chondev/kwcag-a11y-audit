@@ -14,6 +14,70 @@ const DEFAULT_CHECKS = Object.freeze([
   'keyboard-focus',
 ]);
 
+const STANDARDS = Object.freeze({
+  kwcag22: Object.freeze({
+    id: 'kwcag22',
+    label: 'KWCAG 2.2 표준 (WCAG 2.1 AA)',
+    axeTags: Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']),
+  }),
+  wcag21a: Object.freeze({
+    id: 'wcag21a',
+    label: '최소 기준 (WCAG 2.1 A)',
+    axeTags: Object.freeze(['wcag2a', 'wcag21a']),
+  }),
+  wcag22aa: Object.freeze({
+    id: 'wcag22aa',
+    label: 'WCAG 2.2 AA 확장',
+    axeTags: Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']),
+  }),
+  strict: Object.freeze({
+    id: 'strict',
+    label: '엄격 (WCAG 2.2 AA + Best Practice)',
+    axeTags: Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']),
+  }),
+});
+
+const PROFILES = Object.freeze({
+  quick: Object.freeze({
+    id: 'quick',
+    label: '빠른 점검 (핵심 3종)',
+    checks: Object.freeze(['axe', 'heading-title', 'kwcag-dom']),
+    options: Object.freeze({
+      withContrast: false,
+      includeStates: false,
+      expandTabs: false,
+    }),
+  }),
+  standard: Object.freeze({
+    id: 'standard',
+    label: '표준 (KWCAG 2.2 기본 6종)',
+    checks: DEFAULT_CHECKS,
+    options: Object.freeze({
+      withContrast: false,
+      includeStates: false,
+      expandTabs: false,
+    }),
+  }),
+  thorough: Object.freeze({
+    id: 'thorough',
+    label: '심사 대비 정밀 (7종 + 포커스 명도 + 탭 확장)',
+    checks: Object.freeze([
+      'axe',
+      'heading-title',
+      'target-size',
+      'markup',
+      'kwcag-dom',
+      'keyboard-focus',
+      'contrast',
+    ]),
+    options: Object.freeze({
+      withContrast: true,
+      includeStates: true,
+      expandTabs: true,
+    }),
+  }),
+});
+
 const DEFAULT_OPTIONS = Object.freeze({
   expandTabs: false,
   failOn: 'defect',
@@ -62,6 +126,8 @@ function createDefaultConfig() {
     plugins: [],
     beforeAudit: null,
     afterAudit: null,
+    standard: 'kwcag22',
+    profile: 'standard',
     outputDir: './a11y-results',
     viewports: {
       desktop: { ...DEFAULT_VIEWPORTS.desktop },
@@ -93,6 +159,8 @@ function createDefaultConfig() {
 module.exports = {
   DEFAULT_VIEWPORTS,
   DEFAULT_CHECKS,
+  STANDARDS,
+  PROFILES,
   DEFAULT_OPTIONS,
   DEFAULT_AUTH,
   DEFAULT_RULES,

@@ -555,6 +555,8 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
       finishedAt: new Date().toISOString(),
       elapsedMs: Date.now() - startedMs,
       toolVersion: pkg.version,
+      standard: config.standard || 'kwcag22',
+      profile: config.profile || 'standard',
       viewports: viewportEntries.map(([name]) => name),
       checks: config.checks,
       recoveries: totalRecoveries,

@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { STANDARDS, PROFILES } = require('../config/defaults');
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -371,6 +372,8 @@ function formatHtml(suiteResult) {
     <div class="meta-line">
       <span>실행 상태: <strong>${escapeHtml(EXECUTION_LABELS[suiteResult.executionStatus] || suiteResult.executionStatus || '미확인')}</strong></span>
       <span>평가 상태: <strong>${escapeHtml(EVALUATION_LABELS[suiteResult.evaluationStatus] || suiteResult.evaluationStatus || '미확인')}</strong></span>
+      ${meta.standard ? `<span>규격 수준: <strong>${escapeHtml(STANDARDS[meta.standard]?.label || meta.standard)}</strong></span>` : ''}
+      ${meta.profile ? `<span>점검 강도: <strong>${escapeHtml(PROFILES[meta.profile]?.label || meta.profile)}</strong></span>` : ''}
       <span>뷰포트: ${escapeHtml((meta.viewports || []).map(formatViewport).join(', ') || '-')}</span>
       <span>시작 시각: ${escapeHtml(meta.startedAt || '-')}</span>
       <span>소요 시간: ${escapeHtml(String(meta.elapsedMs ?? 0))} ms</span>

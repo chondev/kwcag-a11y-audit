@@ -105,4 +105,32 @@ describe('loadConfig', () => {
       /requires "baseUrl"/
     );
   });
+
+  it('applies standard and profile presets and rejects unknown preset values', async () => {
+    const quick = await loadConfig({
+      cliOptions: { urls: ['https://example.com'], standard: 'wcag22aa', profile: 'quick' },
+    });
+    assert.equal(quick.standard, 'wcag22aa');
+    assert.equal(quick.profile, 'quick');
+    assert.deepEqual(quick.checks, ['axe', 'heading-title', 'kwcag-dom']);
+    assert.equal(quick.rules.axeTags.includes('wcag22aa'), true);
+
+    const thorough = await loadConfig({
+      cliOptions: { urls: ['https://example.com'], standard: 'strict', profile: 'thorough' },
+    });
+    assert.equal(thorough.checks.includes('contrast'), true);
+    assert.equal(thorough.options.withContrast, true);
+    assert.equal(thorough.options.includeStates, true);
+    assert.equal(thorough.options.expandTabs, true);
+    assert.equal(thorough.rules.axeTags.includes('best-practice'), true);
+
+    await assert.rejects(
+      () => loadConfig({ overrides: { urls: ['https://example.com'], standard: 'unknown' } }),
+      /Invalid standard/
+    );
+    await assert.rejects(
+      () => loadConfig({ overrides: { urls: ['https://example.com'], profile: 'unknown' } }),
+      /Invalid profile/
+    );
+  });
 });

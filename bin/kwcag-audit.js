@@ -34,6 +34,8 @@ Options:
   --mobile                     Run mobile viewport
   --all-viewports              Run all configured viewports
   --device <name>              Playwright mobile device name (default: iPhone 12)
+  --standard <level>           Validation standard: kwcag22 | wcag21a | wcag22aa | strict (default: kwcag22)
+  --profile <name>             Audit depth preset: quick | standard | thorough (default: standard)
   --checks <list>              Comma-separated auditor IDs
   --format <list>              Comma-separated formats: json,markdown,html (default: json,markdown)
   --fail-on <level>            Exit with code 1 on: defect | review | none (default: defect)
@@ -201,6 +203,8 @@ function parseCliArgs(argv = process.argv.slice(2)) {
       mobile: { type: 'boolean', default: false },
       'all-viewports': { type: 'boolean', default: false },
       device: { type: 'string' },
+      standard: { type: 'string' },
+      profile: { type: 'string' },
       checks: { type: 'string' },
       format: { type: 'string' },
       'fail-on': { type: 'string' },
@@ -224,6 +228,8 @@ function parseCliArgs(argv = process.argv.slice(2)) {
     desktop: values.desktop,
     mobile: values.device ? values.device : values.mobile,
     allViewports: values['all-viewports'],
+    standard: values.standard,
+    profile: values.profile,
     checks: values.checks ? splitCsv(values.checks) : undefined,
     options: {},
   };
