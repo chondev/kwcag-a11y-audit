@@ -89,6 +89,20 @@ npx kwcag-audit ./urls.txt --format=json,markdown,html
 - **React(CSR)**: `<Link>`/`<a href>`는 자동 수집되며, 버튼 클릭(`navigate`)으로만 이동하는 화면은 `urls.txt`에 수동으로 보완할 수 있도록 안내합니다.
 - **모달 닫기·상태 전환 화면**: `a11y.config.js`의 공통 `beforeAudit(page, ctx)` 또는 URL 항목별 `beforeAudit` / `afterAudit` 훅으로 사전 동작 후 DOM을 점검할 수 있습니다.
 
+### 2-2. 로컬 웹 UI 모드 (`kwcag-audit ui`)
+
+터미널 명령줄 없이 브라우저에서 화면 탐색 → URL 선택 → 실시간 진행률 확인 → HTML/MD/JSON 리포트 열람·히스토리 조회까지 한 번에 수행할 수 있습니다. (추가 npm 의존성 없이 Node 내장 `http` + SSE로 동작합니다.)
+
+```bash
+# 로컬 웹 UI 실행 (기본 http://127.0.0.1:3100)
+npx kwcag-audit ui
+
+# 포트·출력 경로 지정 및 브라우저 자동 열기
+npx kwcag-audit ui --port 3100 --out ./a11y-results --open
+```
+
+- 기본 호스트는 `127.0.0.1`(로컬 전용)이며, 동시 1건 실행 제한·선언형 사전 동작(`click`/`wait`)·출력 폴더 경로 이탈 차단으로 안전하게 동작합니다.
+
 ### 3. Node.js API / Playwright CI 연동
 
 ```js
@@ -160,6 +174,7 @@ Usage:
   kwcag-audit <url|urls.txt> [options]
   kwcag-audit --config <path> [options]
   kwcag-audit discover <url> [discover-options]
+  kwcag-audit ui [ui-options]
 
 Options:
   -c, --config <path>          설정 파일 경로 (.js | .json)
@@ -193,6 +208,12 @@ Discover Options (kwcag-audit discover <url>):
   --read-only-guard <mode>     strict | navigation-only | off
   --json                       탐색 결과를 JSON으로 출력
   --quiet                      진행 로그 생략
+
+Web UI Options (kwcag-audit ui):
+  -p, --port <n>               서버 포트 (기본: 3100)
+  --host <addr>                바인딩 호스트 (기본: 127.0.0.1)
+  -o, --out <dir>              리포트 저장/히스토리 폴더 (기본: ./a11y-results)
+  --open                       기본 브라우저 자동 열기
 ```
 
 ### 종료 코드

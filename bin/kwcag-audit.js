@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { spawn } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const pkg = require('../package.json');
 const { loadConfig } = require('../src/config/load-config');
@@ -12,6 +13,7 @@ const {
   writeDiscoveredUrlsFile,
   formatDiscoverySummary,
 } = require('../src/core/discover');
+const { startUiServer } = require('../src/ui/server');
 const { writeReports } = require('../src/reporters');
 
 const HELP_TEXT = `
@@ -19,6 +21,7 @@ Usage:
   kwcag-audit <url|urls.txt> [options]
   kwcag-audit --config <path> [options]
   kwcag-audit discover <url> [discover-options]
+  kwcag-audit ui [ui-options]
 
 Options:
   -c, --config <path>          Path to a11y.config.(js|json)
@@ -52,6 +55,12 @@ Discover Options (kwcag-audit discover <url>):
   --read-only-guard <mode>     strict | navigation-only | off (default: strict)
   --json                       Print discovery result as JSON
   --quiet                      Suppress progress logs
+
+Web UI Options (kwcag-audit ui):
+  -p, --port <n>               Port to listen on (default: 3100)
+  --host <addr>                Host interface to bind (default: 127.0.0.1)
+  -o, --out <dir>              Report output/history directory (default: ./a11y-results)
+  --open                       Automatically open the UI URL in default browser
 `.trim();
 
 function splitCsv(value) {
@@ -125,9 +134,56 @@ function parseDiscoverArgs(argv = []) {
   };
 }
 
+function parseUiArgs(argv = []) {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    strict: true,
+    options: {
+      port: { type: 'string', short: 'p' },
+      host: { type: 'string' },
+      out: { type: 'string', short: 'o' },
+      open: { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  let port = 3100;
+  if (values.port !== undefined) {
+    port = Number(values.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      throw new Error(`Invalid --port value: "${values.port}"`);
+    }
+  }
+
+  return {
+    command: 'ui',
+    help: values.help,
+    host: values.host || '127.0.0.1',
+    port,
+    outputDir: values.out || './a11y-results',
+    open: values.open,
+  };
+}
+
+function openInBrowser(url) {
+  try {
+    if (process.platform === 'win32') {
+      spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch (_) {}
+}
+
 function parseCliArgs(argv = process.argv.slice(2)) {
   if (argv[0] === 'discover') {
     return parseDiscoverArgs(argv.slice(1));
+  }
+  if (argv[0] === 'ui') {
+    return parseUiArgs(argv.slice(1));
   }
 
   const { values, positionals } = parseArgs({
@@ -256,6 +312,47 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
     return 0;
   }
 
+  if (parsed.command === 'ui') {
+    let ui;
+    try {
+      ui = await startUiServer({
+        host: parsed.host,
+        port: parsed.port,
+        outputDir: parsed.outputDir,
+      });
+    } catch (error) {
+      io.stderr.write(`UI server error: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 2;
+    }
+
+    const isLoopback = parsed.host === '127.0.0.1' || parsed.host === 'localhost' || parsed.host === '::1';
+    if (!isLoopback) {
+      io.stderr.write(
+        `[경고] 외부 네트워크 인터페이스(${parsed.host})에 바인딩되었습니다. 신뢰할 수 있는 내부망에서만 사용하세요.\n`
+      );
+    }
+
+    io.stdout.write(`KWCAG 2.2 로컬 웹 UI가 실행되었습니다: ${ui.url}\n`);
+    io.stdout.write(`리포트 저장 경로: ${ui.outputDir}\n`);
+    io.stdout.write('종료하려면 Ctrl+C 를 누르세요.\n');
+
+    if (parsed.open) {
+      openInBrowser(ui.url);
+    }
+
+    await new Promise((resolve) => {
+      const shutdown = async () => {
+        process.off('SIGINT', shutdown);
+        process.off('SIGTERM', shutdown);
+        await ui.close();
+        resolve();
+      };
+      process.on('SIGINT', shutdown);
+      process.on('SIGTERM', shutdown);
+    });
+    return 0;
+  }
+
   let config;
   try {
     config = await loadConfig({
@@ -317,6 +414,7 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
 module.exports = {
   parseCliArgs,
   parseDiscoverArgs,
+  parseUiArgs,
   runCli,
 };
 
