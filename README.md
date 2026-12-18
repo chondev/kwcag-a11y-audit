@@ -3,9 +3,9 @@
 [![Test](https://github.com/chondev/kwcag-a11y-audit/actions/workflows/test.yml/badge.svg)](https://github.com/chondev/kwcag-a11y-audit/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-KWCAG 2.2 및 WCAG 2.1 AA 기반 웹 접근성 자동·반자동 점검 도구 (CLI + Node.js 라이브러리).
+KWCAG 2.2 및 WCAG 2.1/2.2 AA 기반 웹 접근성 자동·반자동 점검 도구 (CLI + 로컬 웹 UI + Node.js 라이브러리).
 
-Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 auditor를 공유 실행하며, 모든 점검 결과를 표준 `Issue` 스키마로 통합해 JSON·Markdown·단일 파일 HTML 리포트로 출력합니다.
+Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 auditor를 공유 실행하며, 모든 점검 결과를 표준 `Issue` 스키마로 통합해 JSON·Markdown·단일 파일 HTML 리포트(고정 이슈 번호 `#1`~`#N`, 모바일 반응형)로 출력합니다.
 
 ## 기존 도구(`axe-core` / `Lighthouse`)와 무엇이 다른가?
 
@@ -23,11 +23,13 @@ Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 
 
 ## 주요 특징
 
-- **단발 URL 즉시 점검 & 설정 기반 배치 점검** 모두 지원
-- **KWCAG 2.2 특화 7종 내장 Auditor** (`markup`, `axe`, `heading-title`, `target-size`, `kwcag-dom`, `contrast`, `keyboard-focus`)
+- **CLI + 로컬 웹 UI (`kwcag-audit ui`) + Node.js API**: 추가 외부 의존성 없이 브라우저에서 URL 탐색·실시간 진행률(SSE)·리포트 히스토리 조회 가능
+- **검증 수준 & 점검 강도 프리셋**: 규격 수준(`kwcag22` / `wcag21a` / `wcag22aa` / `strict`)과 점검 강도(`quick` / `standard` / `thorough`)를 CLI·설정·웹 UI에서 선택 가능
+- **SPA(Vue / React) 지원**: `discover` 2단계 화면 탐색(Vue 2/3 Router 중첩 정적 라우트·해시 라우트·링크 수집 → `urls.txt` 검토) 및 모달/상태 전환용 `beforeAudit` / `afterAudit` 훅 지원
+- **KWCAG 2.2 특화 7종 내장 Auditor**: `markup`, `axe`, `heading-title`, `target-size`, `kwcag-dom`, `contrast`, `keyboard-focus`
 - **표준 결과 스키마**: 모든 auditor가 동일한 `Issue` 구조 반환 (`defect` / `review` / `info`)
 - **Read-Only Guard**: 인증(`auth.login`) 이후 점검 단계에서 비허용 `POST/PUT/DELETE/PATCH` 요청과 동적 점검 중 폼 제출을 기본 차단
-- **리포트 3종**: 기계 판독용 JSON, PR/리뷰용 Markdown, 오프라인 필터링 지원 단일 HTML
+- **리포트 3종**: 기계 판독용 JSON, PR/리뷰용 Markdown, 오프라인 필터링·`#N` 번호 검색·모바일 반응형 지원 단일 HTML
 - **CI 친화 기능**: `--baseline` 이전 JSON 대비 신규 결함(`newDefects`)만 CI 실패 처리, `sitemap.xml` 자동 수집, 설정 기반 커스텀 `plugins` 등록
 
 ## 요구 환경
@@ -54,8 +56,11 @@ npx kwcag-a11y-audit https://example.com
 # 모바일(기본 iPhone 12) + HTML 리포트 포함
 npx kwcag-audit https://example.com --mobile --format=json,markdown,html
 
-# 데스크톱 + 모바일 모두 점검 + 픽셀 명도 대비(:focus 포함) + 탭 확장
-npx kwcag-audit https://example.com --all-viewports --with-contrast --include-states --expand-tabs
+# 데스크톱 + 모바일 모두 점검 + 심사 대비 정밀 프리셋 + WCAG 2.2 AA 확장
+npx kwcag-audit https://example.com --all-viewports --standard=wcag22aa --profile=thorough --format=json,markdown,html
+
+# 빠른 핵심 점검만 실행
+npx kwcag-audit https://example.com --profile=quick
 ```
 
 ### 2. 설정 파일 · Sitemap · Baseline CI 게이트
@@ -102,25 +107,50 @@ npx kwcag-audit ui --port 3100 --out ./a11y-results --open
 ```
 
 - 기본 호스트는 `127.0.0.1`(로컬 전용)이며, 동시 1건 실행 제한·선언형 사전 동작(`click`/`wait`)·출력 폴더 경로 이탈 차단으로 안전하게 동작합니다.
-- 웹 UI·CLI 모두 **규격 수준(`--standard`: `kwcag22` / `wcag21a` / `wcag22aa` / `strict`)**과 **점검 강도 프리셋(`--profile`: `quick` / `standard` / `thorough`)**을 선택할 수 있으며, 선택한 기준이 JSON·Markdown·HTML 리포트에 함께 기록됩니다.
+
+### 2-3. 검증 수준(`--standard`) 및 점검 강도 프리셋(`--profile`)
+
+CLI 옵션, `a11y.config.js`, 로컬 웹 UI 모두 동일한 규격 수준과 강도 프리셋을 지원하며, 선택한 기준은 JSON·Markdown·HTML 리포트 상단에 함께 기록됩니다.
+
+#### 규격 수준 (`--standard` / `config.standard`)
+
+| 값 | 설명 | 적용 `axe` 태그 |
+|---|---|---|
+| `kwcag22` *(기본)* | **KWCAG 2.2 표준 (WCAG 2.1 AA)** | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` |
+| `wcag21a` | 최소 기준 (WCAG 2.1 A) | `wcag2a`, `wcag21a` |
+| `wcag22aa` | WCAG 2.2 AA 확장 | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` |
+| `strict` | 엄격 (WCAG 2.2 AA + Best Practice) | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, `best-practice` |
+
+#### 점검 강도 프리셋 (`--profile` / `config.profile`)
+
+| 값 | 설명 | 활성 Auditor 및 옵션 |
+|---|---|---|
+| `quick` | 빠른 점검 (핵심 3종) | `axe`, `heading-title`, `kwcag-dom` |
+| `standard` *(기본)* | **표준 (KWCAG 2.2 기본 6종)** | `markup`, `axe`, `heading-title`, `target-size`, `kwcag-dom`, `keyboard-focus` |
+| `thorough` | 심사 대비 정밀 | 위 6종 + `contrast` 픽셀 실측 + `includeStates` (`:focus` 명도) + `expandTabs` (비활성 탭 확장) |
+
+> 프리셋을 지정한 뒤에도 `--checks`나 개별 옵션(`--with-contrast`, `--expand-tabs` 등)으로 세부 항목을 덮어쓸 수 있습니다.
 
 ### 3. Node.js API / Playwright CI 연동
 
 ```js
-const { runSuite, reporters, schema } = require('kwcag-a11y-audit');
+const { runSuite, discoverUrls, startUiServer, reporters, schema } = require('kwcag-a11y-audit');
 
 async function main() {
   const result = await runSuite({
     baseUrl: 'http://localhost:3000',
     urls: ['/', '/about', '/contact'],
+    standard: 'kwcag22', // 'kwcag22' | 'wcag21a' | 'wcag22aa' | 'strict'
+    profile: 'thorough', // 'quick' | 'standard' | 'thorough'
     viewports: {
       desktop: { width: 1400, height: 900 },
       mobile: { device: 'iPhone 12' },
     },
+    async beforeAudit(page) {
+      const closeBtn = page.locator('.intro-modal-close');
+      if (await closeBtn.isVisible().catch(() => false)) await closeBtn.click();
+    },
     options: {
-      withContrast: true,
-      includeStates: true,
-      expandTabs: false,
       failOn: 'defect',
     },
   });
