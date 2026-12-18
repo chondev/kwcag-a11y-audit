@@ -29,7 +29,7 @@ Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 
 - **KWCAG 2.2 특화 7종 내장 Auditor**: `markup`, `axe`, `heading-title`, `target-size`, `kwcag-dom`, `contrast`, `keyboard-focus`
 - **표준 결과 스키마**: 모든 auditor가 동일한 `Issue` 구조 반환 (`defect` / `review` / `info`)
 - **Read-Only Guard**: 인증(`auth.login`) 이후 점검 단계에서 비허용 `POST/PUT/DELETE/PATCH` 요청과 동적 점검 중 폼 제출을 기본 차단
-- **리포트 3종**: 기계 판독용 JSON, PR/리뷰용 Markdown, 오프라인 필터링·`#N` 번호 검색·**해결 가이드(수정 전/후 예시 코드 접기/펼치기 + 원클릭 복사)**·모바일 반응형 지원 단일 HTML
+- **리포트 3종**: 기계 판독용 JSON, PR/리뷰용 Markdown, 오프라인 필터링·`#N` 번호 검색·**해결 가이드(수정 전/후 예시 코드 + 복사)**·**AI 에이전트 프롬프트 복사(건바이건 / 체크박스 선택 / 필터 일괄 그룹핑)**·모바일 반응형 지원 단일 HTML
 - **CI 친화 기능**: `--baseline` 이전 JSON 대비 신규 결함(`newDefects`)만 CI 실패 처리, `sitemap.xml` 자동 수집, 설정 기반 커스텀 `plugins` 등록
 
 ## 요구 환경

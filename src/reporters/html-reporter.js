@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { STANDARDS, PROFILES } = require('../config/defaults');
 const { getRemediationGuide } = require('./remediation-guides');
+const { buildClientPromptHelpersScript } = require('./agent-prompt');
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -118,6 +119,11 @@ function formatHtml(suiteResult) {
 
   const auditorList = [...new Set(allIssues.map((i) => i.auditor))].sort();
   const viewportList = [...new Set(allIssues.map((i) => i.viewport))].sort();
+  const reportPromptMeta = {
+    standard: meta.standard ? (STANDARDS[meta.standard]?.label || meta.standard) : null,
+    profile: meta.profile ? (PROFILES[meta.profile]?.label || meta.profile) : null,
+  };
+  const clientPromptHelpers = buildClientPromptHelpersScript();
 
   const baselineDiff = suiteResult.baselineDiff || null;
   const baselineSection = baselineDiff
@@ -278,11 +284,21 @@ function formatHtml(suiteResult) {
     th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
     th { background: #f1f5f9; font-weight: 600; white-space: nowrap; word-break: keep-all; }
     td { overflow-wrap: anywhere; }
+    .issues-table td[data-label="선택"],
     .issues-table td[data-label="번호"],
     .issues-table td[data-label="심각도"],
     .issues-table td[data-label="점검기"],
     .issues-table td[data-label="KWCAG"],
     .issues-table td[data-label="뷰포트"] { white-space: nowrap; }
+    .sel-col { width: 38px; text-align: center; }
+    .sel-col input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin: 0;
+      vertical-align: middle;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
     td.num, th.num { text-align: right; white-space: nowrap; }
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -322,7 +338,39 @@ function formatHtml(suiteResult) {
     }
     .filter-field input { min-width: 240px; }
     .filter-field select:focus, .filter-field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .result-count { font-size: 0.88rem; color: var(--muted); margin-bottom: 8px; }
+    .result-count { font-size: 0.88rem; color: var(--muted); margin: 0; }
+    .issue-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn-toolbar {
+      min-height: 32px;
+      padding: 4px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-toolbar:hover:not(:disabled) { background: #f1f5f9; }
+    .btn-toolbar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-toolbar:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-toolbar.btn-prompt {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-toolbar.btn-prompt:hover:not(:disabled) { background: #1e40af; }
+    .btn-toolbar.copied { background: #166534; border-color: #166534; color: #ffffff; }
+    .hidden { display: none !important; }
     .msg-wrap { min-width: 0; flex: 1 1 auto; }
     .guide-box {
       margin-top: 8px;
@@ -389,7 +437,9 @@ function formatHtml(suiteResult) {
       white-space: pre;
       font-size: inherit;
     }
-    .btn-copy {
+    .code-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .guide-fallback-actions { margin-top: 8px; }
+    .btn-copy, .btn-copy-prompt {
       min-height: 26px;
       padding: 2px 10px;
       border-radius: 4px;
@@ -401,9 +451,12 @@ function formatHtml(suiteResult) {
       cursor: pointer;
       white-space: nowrap;
     }
+    .btn-copy-prompt { border-color: var(--accent); color: var(--accent); }
     .btn-copy:hover { background: #f0fdf4; }
-    .btn-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-copy-prompt:hover { background: #eff6ff; }
+    .btn-copy:focus-visible, .btn-copy-prompt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .btn-copy.copied { background: #166534; color: #ffffff; }
+    .btn-copy-prompt.copied { background: var(--accent); color: #ffffff; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; min-width: 0; }
     @media (max-width: 720px) {
       header { padding: 16px; }
@@ -542,13 +595,20 @@ function formatHtml(suiteResult) {
           <input id="f-query" type="search" placeholder="#번호, URL, 규칙 ID, 선택자, 내용 검색...">
         </div>
       </div>
-      <div id="issue-count" class="result-count" aria-live="polite"></div>
+      <div class="issue-toolbar">
+        <div id="issue-count" class="result-count" aria-live="polite"></div>
+        <div class="toolbar-actions">
+          <button id="btn-clear-selection" type="button" class="btn-toolbar hidden">선택 해제</button>
+          <button id="btn-copy-batch-prompt" type="button" class="btn-toolbar btn-prompt">현재 필터 AI 프롬프트 복사 (0건)</button>
+        </div>
+      </div>
       <div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
       <div class="table-wrap">
         <table class="issues-table">
           <caption>필터링된 접근성 점검 이슈 상세 목록</caption>
           <thead>
             <tr>
+              <th scope="col" class="sel-col"><input id="select-all-issues" type="checkbox" aria-label="현재 표시된 이슈 전체 선택"></th>
               <th scope="col" class="num">번호</th>
               <th scope="col">심각도</th>
               <th scope="col">점검기</th>
@@ -588,10 +648,15 @@ function formatHtml(suiteResult) {
   </main>
 
   <script id="audit-data" type="application/json">${safeJsonForScript(allIssues)}</script>
+  <script id="audit-meta" type="application/json">${safeJsonForScript(reportPromptMeta)}</script>
   <script>
     (function () {
+      ${clientPromptHelpers}
+
       const dataEl = document.getElementById('audit-data');
+      const metaEl = document.getElementById('audit-meta');
       const issues = JSON.parse(dataEl.textContent || '[]');
+      const reportMeta = JSON.parse((metaEl && metaEl.textContent) || '{}');
       const sevEl = document.getElementById('f-severity');
       const audEl = document.getElementById('f-auditor');
       const vpEl = document.getElementById('f-viewport');
@@ -599,8 +664,13 @@ function formatHtml(suiteResult) {
       const tbody = document.getElementById('issue-tbody');
       const countEl = document.getElementById('issue-count');
       const copyStatusEl = document.getElementById('copy-status');
+      const selectAllEl = document.getElementById('select-all-issues');
+      const batchCopyBtn = document.getElementById('btn-copy-batch-prompt');
+      const clearSelBtn = document.getElementById('btn-clear-selection');
       const sevLabels = { defect: '확정 결함', review: '수동 확인', info: '참고' };
       const issueByNo = new Map();
+      const selectedNos = new Set();
+      let lastFiltered = [];
       issues.forEach((item) => { issueByNo.set(String(item.no), item); });
 
       function esc(v) {
@@ -621,7 +691,11 @@ function formatHtml(suiteResult) {
 
       function renderGuide(item) {
         const g = item.guide;
-        if (!g || !g.after) return '';
+        if (!g || !g.after) {
+          return '<div class="guide-fallback-actions">'
+            + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 에이전트 프롬프트 복사">AI 프롬프트 복사</button>'
+            + '</div>';
+        }
         let panels = '';
         if (g.before) {
           panels += '<div class="code-panel bad">'
@@ -632,7 +706,10 @@ function formatHtml(suiteResult) {
         panels += '<div class="code-panel good">'
           + '<div class="code-head">'
           + '<span>수정 후 (권장 예시)</span>'
+          + '<div class="code-actions">'
           + '<button type="button" class="btn-copy" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' 권장 예시 코드 복사">코드 복사</button>'
+          + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 에이전트 프롬프트 복사">AI 프롬프트 복사</button>'
+          + '</div>'
           + '</div>'
           + '<pre><code>' + esc(g.after) + '</code></pre>'
           + '</div>';
@@ -674,7 +751,113 @@ function formatHtml(suiteResult) {
         return copyTextFallback(text);
       }
 
+      function updateToolbarState() {
+        const selCount = selectedNos.size;
+        const filtCount = lastFiltered.length;
+        countEl.textContent = '전체 ' + issues.length + '건 중 ' + filtCount + '건 표시'
+          + (selCount > 0 ? (' · ' + selCount + '건 선택됨') : '');
+
+        if (selCount > 0) {
+          batchCopyBtn.textContent = '선택 항목 AI 프롬프트 복사 (' + selCount + '건)';
+          batchCopyBtn.disabled = false;
+          clearSelBtn.classList.remove('hidden');
+        } else {
+          batchCopyBtn.textContent = '현재 필터 AI 프롬프트 복사 (' + filtCount + '건)';
+          batchCopyBtn.disabled = filtCount === 0;
+          clearSelBtn.classList.add('hidden');
+        }
+
+        if (selectAllEl) {
+          if (filtCount === 0) {
+            selectAllEl.checked = false;
+            selectAllEl.indeterminate = false;
+          } else {
+            let checkedVisible = 0;
+            for (let i = 0; i < filtCount; i += 1) {
+              if (selectedNos.has(String(lastFiltered[i].no))) checkedVisible += 1;
+            }
+            selectAllEl.checked = checkedVisible === filtCount;
+            selectAllEl.indeterminate = checkedVisible > 0 && checkedVisible < filtCount;
+          }
+        }
+      }
+
+      tbody.addEventListener('change', function (ev) {
+        const cb = ev.target && ev.target.closest ? ev.target.closest('.issue-select') : null;
+        if (!cb) return;
+        const no = cb.getAttribute('data-issue-no');
+        if (cb.checked) selectedNos.add(no);
+        else selectedNos.delete(no);
+        updateToolbarState();
+      });
+
+      if (selectAllEl) {
+        selectAllEl.addEventListener('change', function () {
+          const check = selectAllEl.checked;
+          for (let i = 0; i < lastFiltered.length; i += 1) {
+            const no = String(lastFiltered[i].no);
+            if (check) selectedNos.add(no);
+            else selectedNos.delete(no);
+          }
+          tbody.querySelectorAll('.issue-select').forEach(function (cb) {
+            cb.checked = check;
+          });
+          updateToolbarState();
+        });
+      }
+
+      clearSelBtn.addEventListener('click', function () {
+        selectedNos.clear();
+        tbody.querySelectorAll('.issue-select').forEach(function (cb) {
+          cb.checked = false;
+        });
+        updateToolbarState();
+      });
+
+      batchCopyBtn.addEventListener('click', async function () {
+        const targets = selectedNos.size > 0
+          ? issues.filter((item) => selectedNos.has(String(item.no)))
+          : lastFiltered;
+        if (targets.length === 0) return;
+
+        const promptText = buildBatchIssuesPrompt(targets, reportMeta, { maxGroups: 30 });
+        const copied = await copyCode(promptText);
+        if (copied) {
+          batchCopyBtn.textContent = '프롬프트 복사됨 ✓ (' + targets.length + '건)';
+          batchCopyBtn.classList.add('copied');
+          if (copyStatusEl) copyStatusEl.textContent = '이슈 ' + targets.length + '건에 대한 AI 에이전트 프롬프트가 클립보드에 복사되었습니다.';
+          setTimeout(function () {
+            batchCopyBtn.classList.remove('copied');
+            updateToolbarState();
+          }, 1800);
+        } else {
+          if (copyStatusEl) copyStatusEl.textContent = '클립보드 복사에 실패했습니다.';
+        }
+      });
+
       tbody.addEventListener('click', async function (ev) {
+        const promptBtn = ev.target && ev.target.closest ? ev.target.closest('.btn-copy-prompt') : null;
+        if (promptBtn) {
+          const no = promptBtn.getAttribute('data-issue-no');
+          const item = issueByNo.get(no);
+          if (!item) return;
+          const promptText = buildSingleIssuePrompt(item, reportMeta);
+          const copied = await copyCode(promptText);
+          if (copied) {
+            promptBtn.textContent = '프롬프트 복사됨 ✓';
+            promptBtn.classList.add('copied');
+            if (copyStatusEl) copyStatusEl.textContent = '이슈 #' + no + ' AI 에이전트 프롬프트가 클립보드에 복사되었습니다.';
+            setTimeout(function () {
+              promptBtn.textContent = 'AI 프롬프트 복사';
+              promptBtn.classList.remove('copied');
+            }, 1800);
+          } else {
+            promptBtn.textContent = '복사 실패';
+            if (copyStatusEl) copyStatusEl.textContent = '클립보드 복사에 실패했습니다.';
+          }
+          return;
+        }
+
         const btn = ev.target && ev.target.closest ? ev.target.closest('.btn-copy') : null;
         if (!btn) return;
         const no = btn.getAttribute('data-issue-no');
@@ -716,9 +899,10 @@ function formatHtml(suiteResult) {
           return true;
         });
 
-        countEl.textContent = '전체 ' + issues.length + '건 중 ' + filtered.length + '건 표시';
+        lastFiltered = filtered;
         if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td class="empty-row" colspan="8">조건에 맞는 이슈가 없습니다.</td></tr>';
+          tbody.innerHTML = '<tr><td class="empty-row" colspan="9">조건에 맞는 이슈가 없습니다.</td></tr>';
+          updateToolbarState();
           return;
         }
         tbody.innerHTML = filtered.map((item) => {
@@ -726,7 +910,9 @@ function formatHtml(suiteResult) {
           const target = '<div class="msg-wrap"><div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '') + '</div>';
           const label = sevLabels[item.severity] || item.severity;
           const content = '<div class="msg-wrap"><div>' + esc(item.message) + '</div>' + renderGuide(item) + '</div>';
+          const checkedAttr = selectedNos.has(String(item.no)) ? ' checked' : '';
           return '<tr>'
+            + '<td class="sel-col" data-label="선택"><input type="checkbox" class="issue-select" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' 선택"' + checkedAttr + '></td>'
             + '<td class="num" data-label="번호"><strong>#' + esc(item.no) + '</strong></td>'
             + '<td data-label="심각도"><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
             + '<td data-label="점검기"><code>' + esc(item.auditor) + '</code></td>'
@@ -737,6 +923,7 @@ function formatHtml(suiteResult) {
             + '<td data-label="내용">' + content + '</td>'
             + '</tr>';
         }).join('');
+        updateToolbarState();
       }
 
       sevEl.addEventListener('change', render);

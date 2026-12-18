@@ -6,6 +6,11 @@ const { formatJson, writeJsonReport } = require('./json-reporter');
 const { formatMarkdown, writeMarkdownReport } = require('./markdown-reporter');
 const { formatHtml, writeHtmlReport } = require('./html-reporter');
 const { getRemediationGuide } = require('./remediation-guides');
+const {
+  buildSingleIssuePrompt,
+  buildBatchIssuesPrompt,
+  groupIssuesForBatchPrompt,
+} = require('./agent-prompt');
 
 function buildTimestamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -50,5 +55,8 @@ module.exports = {
   formatHtml,
   writeHtmlReport,
   getRemediationGuide,
+  buildSingleIssuePrompt,
+  buildBatchIssuesPrompt,
+  groupIssuesForBatchPrompt,
   writeReports,
 };

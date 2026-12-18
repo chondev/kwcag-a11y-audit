@@ -47,6 +47,9 @@ describe('html-reporter', () => {
     assert.match(html, /\\u003c\/script\\u003e/);
     assert.match(html, /해결 가이드 · 예시 코드 보기/);
     assert.match(html, /class="btn-copy"/);
+    assert.match(html, /class="btn-copy-prompt"/);
+    assert.match(html, /id="btn-copy-batch-prompt"/);
+    assert.match(html, /id="select-all-issues"/);
     assert.match(html, /id="copy-status"/);
 
     // Ensure embedded JSON includes remediation guide for known rules
