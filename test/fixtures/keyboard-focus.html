@@ -28,9 +28,12 @@
 </head>
 <body>
   <a class="skip-link" href="#missing-target">본문 바로가기</a>
+  <a class="skip-link" href="#content-no-tabindex">콘텐츠 바로가기</a>
   <main id="content" tabindex="-1">
-    <h1>Keyboard Focus Test</h1>
-    <button id="good-btn" type="button">Good Button</button>
+    <section id="content-no-tabindex">
+      <h1>Keyboard Focus Test</h1>
+      <button id="good-btn" type="button">Good Button</button>
+    </section>
     <div class="dark-bar">
       <button id="dual-ring-btn" type="button">Dual Halo Focus Ring</button>
       <button id="transition-dual-ring-btn" type="button">Transitioned Halo Focus Ring</button>

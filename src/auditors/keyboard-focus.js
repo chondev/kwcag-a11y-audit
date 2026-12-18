@@ -502,7 +502,32 @@ async function scanSkipNavWidths(page, widths = DEFAULT_SKIP_WIDTHS) {
           };
         }, link.href);
 
-        results.push({ width: w, idx, ...link, after });
+        let focusedOnNextTab = false;
+        if (after.exists && after.targetVisible && !after.focusedOnTarget) {
+          // Modern browsers advance the sequential focus navigation starting point
+          // even when the landmark target lacks tabindex="-1"; verify via one Tab.
+          await page.keyboard.press('Tab');
+          focusedOnNextTab = await page.evaluate((h) => {
+            let t = null;
+            try {
+              t = document.querySelector(h);
+            } catch (_) {
+              return false;
+            }
+            const a = document.activeElement;
+            if (!t || !a || a === document.body || a === document.documentElement) return false;
+            if (a === t || t.contains(a)) return true;
+            const hasFocusableInside = Boolean(
+              t.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+            );
+            if (!hasFocusableInside && (t.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+              return true;
+            }
+            return false;
+          }, link.href);
+        }
+
+        results.push({ width: w, idx, ...link, after: { ...after, focusedOnNextTab } });
 
         if (!link.shown) {
           issues.push({
@@ -531,7 +556,7 @@ async function scanSkipNavWidths(page, widths = DEFAULT_SKIP_WIDTHS) {
             path: `a[href="${link.href}"]`,
             evidence: { width: w, href: link.href },
           });
-        } else if (!after.focusedOnTarget) {
+        } else if (!after.focusedOnTarget && !focusedOnNextTab) {
           issues.push({
             severity: 'fail',
             category: 'skip-nav',

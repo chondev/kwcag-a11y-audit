@@ -90,6 +90,11 @@ describe('keyboard-focus auditor', () => {
     );
     assert.equal(ruleIds.has('select-arrow-focus-jump'), true);
     assert.equal(ruleIds.has('skip-nav-target-missing'), true);
+    assert.equal(
+      issues.some((i) => i.ruleId === 'skip-nav-focus-not-moved' && /#content-no-tabindex/.test(i.selector || '')),
+      false,
+      'Skip link targeting landmark without tabindex="-1" should pass when next Tab enters the target'
+    );
     assert.equal(ruleIds.has('dialog-focus-not-entered'), true);
     assert.equal(ruleIds.has('dialog-esc-not-closed'), true);
   });
