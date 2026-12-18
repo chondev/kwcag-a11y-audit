@@ -199,9 +199,11 @@ describe('page-runner & CLI integration', () => {
     assert.equal(fixture.state.loginPosts, 1);
     assert.equal(fixture.state.mutatePosts, 0);
     assert.deepEqual(executionOrder, ['base-check', 'mutating-check', 'base-check', 'mutating-check']);
-    assert.equal(result.executionStatus, 'COMPLETED');
+    assert.equal(result.executionStatus, 'PARTIAL');
     assert.equal(result.evaluationStatus, 'ISSUES_AND_MANUAL_REVIEW');
     assert.equal(result.preflight['skipped-check'].status, 'skipped');
+    assert.equal(result.pages[0].status, 'partial');
+    assert.match(result.pages[0].error, /skipped-check/);
     assert.equal(result.pages.length, 2);
     assert.equal(result.suiteIssues.length, 1);
     assert.equal(result.suiteIssues[0].ruleId, 'duplicate-title');

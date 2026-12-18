@@ -82,4 +82,59 @@ describe('target-size auditor', () => {
     assert.equal(defects.some((i) => /#mobile-fail-btn/.test(i.selector)), true);
     assert.equal(defects.every((i) => i.ruleId === 'mobile-target-size'), true);
   });
+
+  it('detects WCAG 2.5.8 circle-vs-bounding-box overlap with an adjacent large button in Chromium', async () => {
+    const overlapHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>Spacing</title>
+      <style>
+        body { margin: 20px; }
+        .row { display: flex; align-items: flex-start; gap: 1px; }
+        #sm { width: 20px; height: 20px; padding: 0; border: 0; }
+        #lg { width: 80px; height: 30px; padding: 0; border: 0; }
+        #solo { margin-top: 40px; width: 20px; height: 20px; padding: 0; border: 0; display: block; }
+      </style>
+    </head><body><main><h1>Spacing</h1>
+      <div class="row"><button id="sm" type="button">S</button><button id="lg" type="button">Large</button></div>
+      <button id="solo" type="button">Solo</button>
+    </main></body></html>`;
+
+    const srv = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(overlapHtml);
+    });
+    let overlapUrl;
+    await new Promise((resolve) => {
+      srv.listen(0, '127.0.0.1', () => {
+        overlapUrl = `http://127.0.0.1:${srv.address().port}/`;
+        resolve();
+      });
+    });
+
+    try {
+      const result = await runSuite(
+        {
+          urls: [overlapUrl],
+          standard: 'wcag22aa',
+          viewports: { desktop: { width: 1280, height: 800 } },
+          checks: ['target-size'],
+        },
+        { customAuditors: [targetSize.auditor] }
+      );
+
+      const issues = result.pages[0].issues;
+      const smIssue = issues.find((i) => /#sm/.test(i.selector));
+      const soloIssue = issues.find((i) => /#solo/.test(i.selector));
+
+      assert.ok(smIssue, 'Expected #sm to be reported');
+      assert.equal(smIssue.severity, 'defect');
+      assert.deepEqual(smIssue.wcag, ['2.5.8']);
+      assert.equal(smIssue.evidence.wcag258ConflictType, 'target-box');
+
+      // #solo (20x20, isolated) passes WCAG 2.5.8 via spacing exception and desktop KWCAG diagonal/reference thresholds
+      assert.equal(soloIssue, undefined);
+      assert.equal(issues.filter((i) => i.severity === 'defect').length, 1);
+    } finally {
+      srv.closeAllConnections?.();
+      await new Promise((resolve) => srv.close(resolve));
+    }
+  });
 });

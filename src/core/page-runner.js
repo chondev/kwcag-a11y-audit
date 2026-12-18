@@ -399,21 +399,51 @@ async function runViewport({
             entry,
             config,
           };
+          let hookDocResponse = null;
+          let hookDocNavigated = false;
+          const onHookResponse = (res) => {
+            try {
+              if (res.request().isNavigationRequest() && res.frame() === session.page.mainFrame()) {
+                hookDocNavigated = true;
+                hookDocResponse = res;
+              }
+            } catch (_) {
+              // ignore detached frame or request
+            }
+          };
+
+          const hasBeforeHook = typeof config.beforeAudit === 'function' || typeof entry.beforeAudit === 'function';
           let ranBeforeHook = false;
-          if (typeof config.beforeAudit === 'function') {
-            await config.beforeAudit(session.page, hookContext);
-            ranBeforeHook = true;
+          if (hasBeforeHook) {
+            session.page.on('response', onHookResponse);
           }
-          if (typeof entry.beforeAudit === 'function') {
-            await entry.beforeAudit(session.page, hookContext);
-            ranBeforeHook = true;
+          try {
+            if (typeof config.beforeAudit === 'function') {
+              await config.beforeAudit(session.page, hookContext);
+              ranBeforeHook = true;
+            }
+            if (typeof entry.beforeAudit === 'function') {
+              await entry.beforeAudit(session.page, hookContext);
+              ranBeforeHook = true;
+            }
+            if (ranBeforeHook) {
+              const settleMs = Math.min(config.options.networkIdleTimeoutMs || 15000, 3000);
+              await session.page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {});
+            }
+          } finally {
+            if (hasBeforeHook) {
+              session.page.off('response', onHookResponse);
+            }
           }
-          if (ranBeforeHook) {
-            const settleMs = Math.min(config.options.networkIdleTimeoutMs || 15000, 3000);
-            await session.page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {});
+
+          let auditResponse = nav.response;
+          let auditHttpStatus = nav.httpStatus;
+          let auditRawHtml = nav.rawHtml;
+          if (hookDocNavigated) {
+            auditResponse = hookDocResponse || null;
+            auditHttpStatus = hookDocResponse ? hookDocResponse.status() : nav.httpStatus;
+            auditRawHtml = hookDocResponse ? await hookDocResponse.text().catch(() => null) : null;
           }
-          const postHookUrl = session.page.url();
-          const hookNavigated = ranBeforeHook && postHookUrl !== currentUrl;
 
           let auditOutcome;
           try {
@@ -422,9 +452,9 @@ async function runViewport({
               url,
               viewport: viewportName,
               phase,
-              response: nav.response,
-              rawHtml: hookNavigated ? null : nav.rawHtml,
-              httpStatus: nav.httpStatus,
+              response: auditResponse,
+              rawHtml: auditRawHtml,
+              httpStatus: auditHttpStatus,
               config,
               auditors,
               preflight,

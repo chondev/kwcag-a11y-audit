@@ -127,18 +127,31 @@ function createPageResult({
   let derivedError = error ? String(error) : null;
 
   if (!error) {
+    const problems = [];
     if (failedAuditors.length > 0) {
       const details = failedAuditors
         .map(([id, meta]) => `${id}: ${meta.error || 'execution error'}`)
         .join('; ');
-      derivedStatus = okAuditors.length === 0 ? 'error' : 'partial';
-      derivedError = `Auditor execution error (${details})`;
-    } else if (okAuditors.length === 0 && nonViewportSkipped.length > 0) {
+      problems.push(`Auditor execution error (${details})`);
+    }
+    if (nonViewportSkipped.length > 0) {
       const details = nonViewportSkipped
         .map((s) => `${s.auditor} (${s.reason || 'skipped'})`)
         .join('; ');
+      problems.push(`Skipped auditor(s): ${details}`);
+    }
+
+    if (problems.length > 0) {
+      derivedStatus = okAuditors.length === 0 ? 'error' : 'partial';
+      derivedError = okAuditors.length === 0 && failedAuditors.length === 0
+        ? `No requested auditors ran: ${nonViewportSkipped.map((s) => `${s.auditor} (${s.reason || 'skipped'})`).join('; ')}`
+        : problems.join(' | ');
+    } else if (okAuditors.length === 0 && (skippedAuditors || []).length > 0) {
+      const details = skippedAuditors
+        .map((s) => `${s.auditor} (${s.reason || 'skipped'})`)
+        .join('; ');
       derivedStatus = 'error';
-      derivedError = `No requested auditors ran: ${details}`;
+      derivedError = `No requested auditors ran on viewport "${viewport}": ${details}`;
     }
   }
 

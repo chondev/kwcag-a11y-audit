@@ -95,6 +95,28 @@ describe('markup auditor', () => {
     assert.equal(ruleIds.has('markup-unclosed'), true);
   });
 
+  it('preserves server rawHtml for vnu when beforeAudit only changes URL hash (e.g. #dialog)', async () => {
+    const result = await runSuite(
+      {
+        baseUrl,
+        urls: ['/'],
+        viewports: { desktop: { width: 1280, height: 800 } },
+        checks: ['markup'],
+        async beforeAudit(page) {
+          await page.evaluate(() => {
+            window.location.hash = '#dialog';
+          });
+        },
+      },
+      { customAuditors: [markupAuditor.auditor] }
+    );
+
+    assert.equal(result.executionStatus, 'COMPLETED');
+    const ruleIds = new Set(result.pages[0].issues.map((i) => i.ruleId));
+    assert.equal(ruleIds.has('markup-duplicate-attr'), true);
+    assert.equal(ruleIds.has('markup-unclosed'), true);
+  });
+
   it('handles prototype-key DOM IDs like id="constructor" without throwing and still detects runtime duplicates', async () => {
     const protoHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>Proto ID</title></head><body>
       <main><h1>Proto Test</h1><div id="constructor">A</div><div id="box">B</div></main>

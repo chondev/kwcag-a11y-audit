@@ -106,6 +106,10 @@ function collectTargetsInPage() {
       if (cs.position === 'fixed') break;
     }
     return {
+      left,
+      top,
+      right,
+      bottom,
       w: Math.max(0, right - left),
       h: Math.max(0, bottom - top),
       full: { w: r.width, h: r.height },
@@ -238,6 +242,10 @@ function collectTargetsInPage() {
       fullW: Math.round(cr.full.w * 10) / 10,
       fullH: Math.round(cr.full.h * 10) / 10,
       clipped: cr.w + 0.5 < cr.full.w || cr.h + 0.5 < cr.full.h,
+      left: cr.left,
+      top: cr.top,
+      right: cr.right,
+      bottom: cr.bottom,
       cx: cr.cx,
       cy: cr.cy,
     });
@@ -262,10 +270,24 @@ function matchExternalRule(rule, target) {
   return Boolean((rule.hostPattern || rule.pathPattern) && hostOk && pathOk);
 }
 
+function targetBounds(target) {
+  const left = Number.isFinite(target.left) ? target.left : (target.cx - target.w / 2);
+  const right = Number.isFinite(target.right) ? target.right : (target.cx + target.w / 2);
+  const top = Number.isFinite(target.top) ? target.top : (target.cy - target.h / 2);
+  const bottom = Number.isFinite(target.bottom) ? target.bottom : (target.cy + target.h / 2);
+  return { left, top, right, bottom };
+}
+
+function pointToRectDistance(px, py, rect) {
+  const clampedX = Math.max(rect.left, Math.min(px, rect.right));
+  const clampedY = Math.max(rect.top, Math.min(py, rect.bottom));
+  return Math.hypot(px - clampedX, py - clampedY);
+}
+
 function strictLevels(target) {
   if (target.inline) return { aa: false, aaRaw: false, aaa: false };
   const aaRaw = target.w < WCAG_AA_PX || target.h < WCAG_AA_PX;
-  const aa = aaRaw && target.nearestCenter != null && target.nearestCenter < WCAG_AA_PX;
+  const aa = aaRaw && Boolean(target.wcag258SpacingFail);
   return { aa, aaRaw, aaa: target.w < WCAG_AAA_PX || target.h < WCAG_AAA_PX };
 }
 
@@ -279,16 +301,46 @@ function analyzeTargets(targets, options = {}) {
 
   const minPx = isMobile ? mobileMinPx : desktopReferenceMinPx;
   const analyzed = targets.map((item) => ({ ...item }));
+  const boundsList = analyzed.map((item) => targetBounds(item));
+  const undersizedFlags = analyzed.map((item) => !item.inline && (item.w < WCAG_AA_PX || item.h < WCAG_AA_PX));
+  const wcagRadius = WCAG_AA_PX / 2;
+  const eps = 1e-6;
 
   analyzed.forEach((t, i) => {
-    let best = Infinity;
+    let bestCenter = Infinity;
+    let bestEdge = Infinity;
+    let bestUndersizedCenter = Infinity;
+    let intersectsTargetBox = false;
+    let intersectsUndersizedCircle = false;
+
     analyzed.forEach((o, j) => {
       if (i === j) return;
-      const d = Math.hypot(t.cx - o.cx, t.cy - o.cy);
-      if (d < best) best = d;
+      const centerDist = Math.hypot(t.cx - o.cx, t.cy - o.cy);
+      if (centerDist < bestCenter) bestCenter = centerDist;
+
+      const edgeDist = pointToRectDistance(t.cx, t.cy, boundsList[j]);
+      if (edgeDist < bestEdge) bestEdge = edgeDist;
+
+      if (edgeDist < wcagRadius - eps) {
+        intersectsTargetBox = true;
+      }
+      if (undersizedFlags[j]) {
+        if (centerDist < bestUndersizedCenter) bestUndersizedCenter = centerDist;
+        if (centerDist < WCAG_AA_PX - eps) {
+          intersectsUndersizedCircle = true;
+        }
+      }
     });
 
-    t.nearestCenter = Number.isFinite(best) ? Math.round(best * 10) / 10 : null;
+    t.nearestCenter = Number.isFinite(bestCenter) ? Math.round(bestCenter * 10) / 10 : null;
+    t.nearestEdgeDist = Number.isFinite(bestEdge) ? Math.round(bestEdge * 10) / 10 : null;
+    t.nearestUndersizedCenter = Number.isFinite(bestUndersizedCenter)
+      ? Math.round(bestUndersizedCenter * 10) / 10
+      : null;
+    t.wcag258SpacingFail = undersizedFlags[i] && (intersectsTargetBox || intersectsUndersizedCircle);
+    t.wcag258ConflictType = !t.wcag258SpacingFail
+      ? null
+      : (intersectsTargetBox ? 'target-box' : 'undersized-circle');
     const rawDiag = Math.hypot(t.w, t.h);
     t.diagonal = Math.round(rawDiag * 10) / 10;
 
@@ -335,6 +387,10 @@ function analyzeTargets(targets, options = {}) {
   analyzed.forEach((t) => {
     delete t.cx;
     delete t.cy;
+    delete t.left;
+    delete t.top;
+    delete t.right;
+    delete t.bottom;
   });
 
   const count = (verdict) => analyzed.filter((t) => t.verdict === verdict).length;
@@ -401,6 +457,9 @@ function toIssues(
     // Under wcag22aa / strict: enforce WCAG 2.5.8 AA (size < 24x24 AND spacing exception not met)
     if (isWcag22Strict) {
       if (wcag258Failed) {
+        const conflictDetail = t.wcag258ConflictType === 'target-box'
+          ? `중심-인접요소 거리 ${t.nearestEdgeDist}px < 12px`
+          : `인접 소형 요소 중심거리 ${t.nearestUndersizedCenter ?? t.nearestCenter}px < 24px`;
         issues.push({
           auditor: 'target-size',
           ruleId: isMobile ? 'mobile-target-size' : 'wcag-target-size-aa',
@@ -410,7 +469,7 @@ function toIssues(
           viewport,
           url,
           selector: t.path,
-          message: `WCAG 2.5.8 최소 조작영역(24×24px) 미달 및 인접 간격 부족(${t.w}×${t.h}px, 인접 중심거리 ${t.nearestCenter}px < 24px).`,
+          message: `WCAG 2.5.8 최소 조작영역(24×24px) 미달 및 지름 24px 판정 원 겹침(${t.w}×${t.h}px, ${conflictDetail}).`,
           evidence: {
             tag: t.tag,
             name: t.name,
@@ -422,6 +481,9 @@ function toIssues(
             pseudoBox: t.pseudoBox || null,
             clipped: t.clipped,
             nearestCenter: t.nearestCenter,
+            nearestEdgeDist: t.nearestEdgeDist,
+            nearestUndersizedCenter: t.nearestUndersizedCenter,
+            wcag258ConflictType: t.wcag258ConflictType,
             wcag258Failed: true,
             wcag258SpacingExempt: false,
             region: t.region,

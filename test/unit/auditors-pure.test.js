@@ -49,6 +49,33 @@ describe('pure auditor analysis helpers', () => {
     const wcag22Crowded = toIssues(crowded.targets, { viewport: 'mobile', url: 'https://example.com', standard: 'wcag22aa' });
     assert.equal(wcag22Crowded[0].severity, 'defect');
     assert.deepEqual(wcag22Crowded[0].wcag, ['2.5.8']);
+
+    // 20x20px button next to an 80x30px button (1px gap): center distance is ~51.2px (>= 24px),
+    // but the 24px diameter circle around (10, 10) intersects [21, 0, 101, 30] (edgeDist = 11px < 12px).
+    const adjacentLarge = analyzeTargets(
+      [
+        { tag: 'button', name: 'Small', path: 'button#sm', w: 20, h: 20, fullW: 20, fullH: 20, clipped: false, inline: false, viaLabel: false, left: 0, top: 0, right: 20, bottom: 20, cx: 10, cy: 10 },
+        { tag: 'button', name: 'Large', path: 'button#lg', w: 80, h: 30, fullW: 80, fullH: 30, clipped: false, inline: false, viaLabel: false, left: 21, top: 0, right: 101, bottom: 30, cx: 61, cy: 15 },
+      ],
+      { viewport: 'desktop' }
+    );
+    assert.equal(adjacentLarge.targets[0].strict.aa, true);
+    assert.equal(adjacentLarge.targets[0].wcag258ConflictType, 'target-box');
+    const wcag22AdjLarge = toIssues(adjacentLarge.targets, { viewport: 'desktop', url: 'https://example.com', standard: 'wcag22aa' });
+    assert.equal(wcag22AdjLarge[0].severity, 'defect');
+    assert.deepEqual(wcag22AdjLarge[0].wcag, ['2.5.8']);
+
+    // Same 20x20px button with >= 2px gap to 80x30px button (edgeDist = 12px): circle touches but does not intersect -> exempt
+    const spacedLarge = analyzeTargets(
+      [
+        { tag: 'button', name: 'Small', path: 'button#sm', w: 20, h: 20, fullW: 20, fullH: 20, clipped: false, inline: false, viaLabel: false, left: 0, top: 0, right: 20, bottom: 20, cx: 10, cy: 10 },
+        { tag: 'button', name: 'Large', path: 'button#lg', w: 80, h: 30, fullW: 80, fullH: 30, clipped: false, inline: false, viaLabel: false, left: 22, top: 0, right: 102, bottom: 30, cx: 62, cy: 15 },
+      ],
+      { viewport: 'desktop' }
+    );
+    assert.equal(spacedLarge.targets[0].strict.aa, false);
+    const wcag22SpacedLarge = toIssues(spacedLarge.targets, { viewport: 'desktop', url: 'https://example.com', standard: 'wcag22aa' });
+    assert.equal(wcag22SpacedLarge.every((i) => i.severity !== 'defect'), true);
   });
 
   it('analyzes heading flow exceptions and normalizes URLs for title uniqueness', () => {

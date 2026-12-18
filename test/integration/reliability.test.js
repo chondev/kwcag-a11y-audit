@@ -104,6 +104,70 @@ describe('execution reliability, CLI exit codes, and interactive remediation exa
     assert.match(result.pages[0].error, /crash-auditor/);
   });
 
+  it('marks suite PARTIAL and exits with code 1 when one requested auditor is skipped by preflight (e.g. markup without Java)', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwcag-partial-skip-'));
+    const cfgPath = path.join(tmpDir, 'a11y.config.js');
+    fs.writeFileSync(
+      cfgPath,
+      `module.exports = {
+        baseUrl: ${JSON.stringify(baseUrl)},
+        urls: ['/'],
+        outputDir: ${JSON.stringify(tmpDir)},
+        viewports: { desktop: { width: 1280, height: 800 } },
+        checks: ['markup', 'axe'],
+        rules: { javaCmd: 'nonexistent-java-binary-xyz' },
+      };\n`,
+      'utf8'
+    );
+    let stdout = '';
+    try {
+      const code = await runCli(['--config', cfgPath], {
+        stdout: { write: (s) => { stdout += s; } },
+        stderr: { write() {} },
+      });
+
+      assert.equal(code, 1);
+      assert.match(stdout, /PARTIAL \/ /);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('marks suite FAILED / NO_RESULTS and exits with code 1 when zero auditors can run on requested viewport', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwcag-mobile-markup-'));
+    let stdout = '';
+    try {
+      const code = await runCli(
+        [`${baseUrl}/`, '--mobile', '--checks=markup', '-o', tmpDir],
+        {
+          stdout: { write: (s) => { stdout += s; } },
+          stderr: { write() {} },
+        }
+      );
+
+      assert.equal(code, 1);
+      assert.match(stdout, /FAILED \/ NO_RESULTS/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('stays COMPLETED on multi-viewport runs when desktop-only auditor skips mobile while other auditors run', async () => {
+    const result = await runSuite({
+      baseUrl,
+      urls: ['/'],
+      viewports: {
+        desktop: { width: 1280, height: 800 },
+        mobile: { width: 375, height: 812, isMobile: true, hasTouch: true },
+      },
+      checks: ['markup', 'heading-title'],
+    });
+
+    assert.equal(result.executionStatus, 'COMPLETED');
+    assert.equal(result.pages.length, 2);
+    assert.equal(result.pages.every((p) => p.status === 'ok'), true);
+  });
+
   it('provides a keyboard-operable native checkbox in the aria-required-attr remediation example', async () => {
     const guide = getRemediationGuide({ ruleId: 'aria-required-attr' });
     assert.ok(guide && guide.after);
