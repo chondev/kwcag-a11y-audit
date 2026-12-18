@@ -2,7 +2,21 @@
 
 module.exports = {
   baseUrl: process.env.A11Y_BASE_URL || 'http://localhost:3000',
-  urls: ['./urls.example.txt'],
+  urls: [
+    './urls.example.txt',
+    // SPA 상태 화면 점검 예시 (URL별 사전/사후 훅):
+    // {
+    //   url: '/app/index.html#/viewer',
+    //   name: '안내 모달 닫힘 상태',
+    //   async beforeAudit(page) {
+    //     const closeBtn = page.locator('button:has-text("안내 닫기")');
+    //     if (await closeBtn.isVisible()) await closeBtn.click();
+    //   },
+    // },
+  ],
+  // 모든 페이지 공통 사전/사후 훅 (선택)
+  // async beforeAudit(page, { url, viewport }) { ... },
+  // async afterAudit(page, { url, viewport }) { ... },
   // sitemap: { url: 'http://localhost:3000/sitemap.xml', include: [], exclude: [], maxUrls: 50 },
   // plugins: ['./plugins/custom-auditor.js'],
   outputDir: './a11y-results',

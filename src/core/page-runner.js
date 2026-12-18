@@ -388,19 +388,55 @@ async function runViewport({
             throw new Error(`Authentication session appears logged out (redirected to ${currentUrl}).`);
           }
 
-          const { pageResult, auditorData } = await auditPage({
-            page: session.page,
+          const hookContext = {
             url,
+            currentUrl,
             viewport: viewportName,
             phase,
-            response: nav.response,
-            rawHtml: nav.rawHtml,
-            httpStatus: nav.httpStatus,
+            entry,
             config,
-            auditors,
-            preflight,
-            baseViewport: session.baseViewport,
-          });
+          };
+          let ranBeforeHook = false;
+          if (typeof config.beforeAudit === 'function') {
+            await config.beforeAudit(session.page, hookContext);
+            ranBeforeHook = true;
+          }
+          if (typeof entry.beforeAudit === 'function') {
+            await entry.beforeAudit(session.page, hookContext);
+            ranBeforeHook = true;
+          }
+          if (ranBeforeHook) {
+            const settleMs = Math.min(config.options.networkIdleTimeoutMs || 15000, 3000);
+            await session.page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {});
+          }
+
+          let auditOutcome;
+          try {
+            auditOutcome = await auditPage({
+              page: session.page,
+              url,
+              viewport: viewportName,
+              phase,
+              response: nav.response,
+              rawHtml: ranBeforeHook ? null : nav.rawHtml,
+              httpStatus: nav.httpStatus,
+              config,
+              auditors,
+              preflight,
+              baseViewport: session.baseViewport,
+            });
+          } finally {
+            if (!session.page.isClosed()) {
+              if (typeof entry.afterAudit === 'function') {
+                await entry.afterAudit(session.page, hookContext);
+              }
+              if (typeof config.afterAudit === 'function') {
+                await config.afterAudit(session.page, hookContext);
+              }
+            }
+          }
+
+          const { pageResult, auditorData } = auditOutcome;
 
           pageResult.elapsedMs = Date.now() - navStarted;
           if (nav.networkIdleTimedOut) {

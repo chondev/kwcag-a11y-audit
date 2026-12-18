@@ -7,12 +7,18 @@ const { loadConfig } = require('../src/config/load-config');
 const { runSuite } = require('../src/core/page-runner');
 const { shouldFail } = require('../src/core/schema');
 const { shouldFailOnDiff } = require('../src/core/baseline');
+const {
+  discoverUrls,
+  writeDiscoveredUrlsFile,
+  formatDiscoverySummary,
+} = require('../src/core/discover');
 const { writeReports } = require('../src/reporters');
 
 const HELP_TEXT = `
 Usage:
-  kwcag-audit <url> [options]
+  kwcag-audit <url|urls.txt> [options]
   kwcag-audit --config <path> [options]
+  kwcag-audit discover <url> [discover-options]
 
 Options:
   -c, --config <path>          Path to a11y.config.(js|json)
@@ -36,6 +42,16 @@ Options:
   --quiet                      Suppress progress logs
   -v, --version                Print version
   -h, --help                   Show this help message
+
+Discover Options (kwcag-audit discover <url>):
+  -o, --out <file>             Save discovered URLs to a reviewable urls.txt file
+  --depth <n>                  Same-origin link crawl depth (default: 1)
+  --max-urls <n>               Maximum URLs to discover (default: 50)
+  --sitemap <url-or-path>      Also merge URLs from sitemap.xml
+  --timeout <ms>               Navigation timeout in milliseconds (default: 30000)
+  --read-only-guard <mode>     strict | navigation-only | off (default: strict)
+  --json                       Print discovery result as JSON
+  --quiet                      Suppress progress logs
 `.trim();
 
 function splitCsv(value) {
@@ -45,7 +61,75 @@ function splitCsv(value) {
     .filter(Boolean);
 }
 
+function parseDiscoverArgs(argv = []) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    strict: true,
+    options: {
+      out: { type: 'string', short: 'o' },
+      depth: { type: 'string' },
+      'max-urls': { type: 'string' },
+      sitemap: { type: 'string' },
+      timeout: { type: 'string' },
+      'read-only-guard': { type: 'string' },
+      json: { type: 'boolean', default: false },
+      quiet: { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  let depth = 1;
+  if (values.depth !== undefined) {
+    depth = Number(values.depth);
+    if (!Number.isInteger(depth) || depth < 1) {
+      throw new Error(`Invalid --depth value: "${values.depth}"`);
+    }
+  }
+
+  let maxUrls = 50;
+  if (values['max-urls'] !== undefined) {
+    maxUrls = Number(values['max-urls']);
+    if (!Number.isInteger(maxUrls) || maxUrls < 1) {
+      throw new Error(`Invalid --max-urls value: "${values['max-urls']}"`);
+    }
+  }
+
+  let timeoutMs = 30000;
+  if (values.timeout !== undefined) {
+    timeoutMs = Number(values.timeout);
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw new Error(`Invalid --timeout value: "${values.timeout}"`);
+    }
+  }
+
+  const readOnlyGuard = values['read-only-guard'] || 'strict';
+  if (!['strict', 'navigation-only', 'off'].includes(readOnlyGuard)) {
+    throw new Error(`Invalid --read-only-guard value: "${readOnlyGuard}"`);
+  }
+
+  return {
+    command: 'discover',
+    help: values.help,
+    quiet: values.quiet,
+    json: values.json,
+    url: positionals[0] || null,
+    outFile: values.out || null,
+    options: {
+      depth,
+      maxUrls,
+      sitemap: values.sitemap || null,
+      timeoutMs,
+      readOnlyGuard,
+    },
+  };
+}
+
 function parseCliArgs(argv = process.argv.slice(2)) {
+  if (argv[0] === 'discover') {
+    return parseDiscoverArgs(argv.slice(1));
+  }
+
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -139,6 +223,39 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
     return 0;
   }
 
+  if (parsed.command === 'discover') {
+    if (!parsed.url || !/^https?:\/\//i.test(parsed.url)) {
+      io.stderr.write('Error: discover requires a valid http(s) entry URL. Example: kwcag-audit discover https://example.com\n');
+      return 2;
+    }
+
+    const log = (parsed.quiet || parsed.json) ? () => {} : (msg) => io.stdout.write(`${msg}\n`);
+    let discovery;
+    try {
+      discovery = await discoverUrls(parsed.url, {
+        ...parsed.options,
+        onProgress: ({ url, level, visited }) => {
+          log(`[discover depth=${level} #${visited}] ${url}`);
+        },
+      });
+    } catch (error) {
+      io.stderr.write(`Discover error: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 2;
+    }
+
+    let savedPath = null;
+    if (parsed.outFile) {
+      savedPath = writeDiscoveredUrlsFile(discovery, parsed.outFile);
+    }
+
+    if (parsed.json) {
+      io.stdout.write(`${JSON.stringify({ ...discovery, outFile: savedPath }, null, 2)}\n`);
+    } else {
+      io.stdout.write(`\n${formatDiscoverySummary(discovery, { outFile: savedPath })}\n`);
+    }
+    return 0;
+  }
+
   let config;
   try {
     config = await loadConfig({
@@ -199,6 +316,7 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
 
 module.exports = {
   parseCliArgs,
+  parseDiscoverArgs,
   runCli,
 };
 

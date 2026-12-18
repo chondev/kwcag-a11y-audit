@@ -62,10 +62,19 @@ function resolveSingleUrl(entry, baseUrl) {
     if (!entry.url || typeof entry.url !== 'string') {
       throw new Error('URL entry object must include a string "url" property.');
     }
+    if (entry.beforeAudit !== undefined && typeof entry.beforeAudit !== 'function') {
+      throw new Error(`URL entry "beforeAudit" must be a function for "${entry.url}".`);
+    }
+    if (entry.afterAudit !== undefined && typeof entry.afterAudit !== 'function') {
+      throw new Error(`URL entry "afterAudit" must be a function for "${entry.url}".`);
+    }
     const resolved = resolveSingleUrl(entry.url, baseUrl);
     return {
       url: resolved.url,
       phase: entry.phase === 'pre-login' ? 'pre-login' : 'main',
+      ...(entry.name ? { name: String(entry.name) } : {}),
+      ...(entry.beforeAudit ? { beforeAudit: entry.beforeAudit } : {}),
+      ...(entry.afterAudit ? { afterAudit: entry.afterAudit } : {}),
     };
   }
 
@@ -247,6 +256,12 @@ function validateConfig(config) {
   if (viewportKeys.length === 0) {
     throw new Error('At least one viewport must be configured.');
   }
+  if (config.beforeAudit != null && typeof config.beforeAudit !== 'function') {
+    throw new Error('config.beforeAudit must be a function.');
+  }
+  if (config.afterAudit != null && typeof config.afterAudit !== 'function') {
+    throw new Error('config.afterAudit must be a function.');
+  }
 }
 
 async function loadConfig({
@@ -365,11 +380,16 @@ async function loadConfig({
     auth.skipLogin = true;
   }
 
+  const beforeAudit = overrides.beforeAudit ?? fileConfig.beforeAudit ?? defaults.beforeAudit;
+  const afterAudit = overrides.afterAudit ?? fileConfig.afterAudit ?? defaults.afterAudit;
+
   const merged = {
     baseUrl,
     urls,
     sitemap: sitemapInput,
     plugins,
+    beforeAudit,
+    afterAudit,
     outputDir,
     viewports,
     checks,

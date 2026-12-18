@@ -28,4 +28,27 @@ describe('CLI argument parser', () => {
   it('rejects invalid --timeout values', () => {
     assert.throws(() => parseCliArgs(['https://example.com', '--timeout=abc']), /Invalid --timeout/);
   });
+
+  it('parses discover subcommand arguments and validates depth', () => {
+    const parsed = parseCliArgs([
+      'discover',
+      'https://example.com/app/index.html',
+      '-o',
+      './urls.txt',
+      '--depth',
+      '2',
+      '--max-urls',
+      '25',
+      '--json',
+    ]);
+
+    assert.equal(parsed.command, 'discover');
+    assert.equal(parsed.url, 'https://example.com/app/index.html');
+    assert.equal(parsed.outFile, './urls.txt');
+    assert.equal(parsed.options.depth, 2);
+    assert.equal(parsed.options.maxUrls, 25);
+    assert.equal(parsed.json, true);
+
+    assert.throws(() => parseCliArgs(['discover', 'https://example.com', '--depth=0']), /Invalid --depth/);
+  });
 });

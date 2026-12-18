@@ -73,6 +73,22 @@ npx kwcag-audit --sitemap https://example.com/sitemap.xml --max-urls 30 --format
 npx kwcag-audit --config ./a11y.config.js --baseline ./baseline-report.json --fail-on=defect
 ```
 
+### 2-1. SPA(Vue / React) 2단계 화면 탐색(`discover`) & 사전 훅(`beforeAudit`)
+
+SPA는 진입 URL 하나만 넘기면 첫 화면만 점검됩니다. 먼저 `discover`로 후보 화면 목록을 추출해 사람이 확인·편집한 뒤 점검하는 2단계 방식을 권장합니다.
+
+```bash
+# 1단계: 링크(<a href>, 해시 라우트) 및 Vue Router 정적 라우트 탐색 → urls.txt 저장
+npx kwcag-audit discover https://example.com/app/index.html -o ./urls.txt
+
+# 2단계: 생성된 urls.txt를 열어 불필요한 URL 제외·동적 경로(:id) 보완 후 점검 실행
+npx kwcag-audit ./urls.txt --format=json,markdown,html
+```
+
+- **Vue(Vue Router)**: 정적 라우트를 자동 수집하고 동적 경로(`:id`, `*`)는 주석으로 분리해 안내합니다.
+- **React(CSR)**: `<Link>`/`<a href>`는 자동 수집되며, 버튼 클릭(`navigate`)으로만 이동하는 화면은 `urls.txt`에 수동으로 보완할 수 있도록 안내합니다.
+- **모달 닫기·상태 전환 화면**: `a11y.config.js`의 공통 `beforeAudit(page, ctx)` 또는 URL 항목별 `beforeAudit` / `afterAudit` 훅으로 사전 동작 후 DOM을 점검할 수 있습니다.
+
 ### 3. Node.js API / Playwright CI 연동
 
 ```js
@@ -141,8 +157,9 @@ main();
 
 ```text
 Usage:
-  kwcag-audit <url> [options]
+  kwcag-audit <url|urls.txt> [options]
   kwcag-audit --config <path> [options]
+  kwcag-audit discover <url> [discover-options]
 
 Options:
   -c, --config <path>          설정 파일 경로 (.js | .json)
@@ -166,6 +183,16 @@ Options:
   --quiet                      진행 로그 생략
   -v, --version                버전 출력
   -h, --help                   도움말 출력
+
+Discover Options (kwcag-audit discover <url>):
+  -o, --out <file>             발견된 URL 목록을 urls.txt 파일로 저장
+  --depth <n>                  동일 출처 링크 탐색 깊이 (기본: 1)
+  --max-urls <n>               최대 수집 URL 수 (기본: 50)
+  --sitemap <url-or-path>      sitemap.xml URL 추가 병합
+  --timeout <ms>               페이지 탐색 타임아웃 (기본: 30000)
+  --read-only-guard <mode>     strict | navigation-only | off
+  --json                       탐색 결과를 JSON으로 출력
+  --quiet                      진행 로그 생략
 ```
 
 ### 종료 코드

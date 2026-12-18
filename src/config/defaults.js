@@ -60,6 +60,8 @@ function createDefaultConfig() {
     urls: [],
     sitemap: null,
     plugins: [],
+    beforeAudit: null,
+    afterAudit: null,
     outputDir: './a11y-results',
     viewports: {
       desktop: { ...DEFAULT_VIEWPORTS.desktop },
