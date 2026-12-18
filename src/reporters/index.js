@@ -5,6 +5,7 @@ const path = require('node:path');
 const { formatJson, writeJsonReport } = require('./json-reporter');
 const { formatMarkdown, writeMarkdownReport } = require('./markdown-reporter');
 const { formatHtml, writeHtmlReport } = require('./html-reporter');
+const { getRemediationGuide } = require('./remediation-guides');
 
 function buildTimestamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -48,5 +49,6 @@ module.exports = {
   writeMarkdownReport,
   formatHtml,
   writeHtmlReport,
+  getRemediationGuide,
   writeReports,
 };

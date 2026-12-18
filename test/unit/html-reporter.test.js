@@ -45,6 +45,15 @@ describe('html-reporter', () => {
     // Embedded JSON must escape '<' to '\u003c' so '</script>' cannot break out of script tag
     assert.equal(html.includes('</script><img'), false);
     assert.match(html, /\\u003c\/script\\u003e/);
+    assert.match(html, /해결 가이드 · 예시 코드 보기/);
+    assert.match(html, /class="btn-copy"/);
+    assert.match(html, /id="copy-status"/);
+
+    // Ensure embedded JSON includes remediation guide for known rules
+    const dataMatch = html.match(/<script id="audit-data" type="application\/json">([\s\S]*?)<\/script>/);
+    assert.ok(dataMatch);
+    const embeddedIssues = JSON.parse(dataMatch[1]);
+    assert.ok(embeddedIssues[0].guide && embeddedIssues[0].guide.after);
 
     // Ensure inline report <script> parses cleanly as valid JS
     const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];

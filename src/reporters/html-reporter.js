@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { STANDARDS, PROFILES } = require('../config/defaults');
+const { getRemediationGuide } = require('./remediation-guides');
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -27,7 +28,7 @@ function collectAllIssues(suiteResult) {
   let seq = 1;
   for (const page of suiteResult.pages || []) {
     for (const issue of page.issues || []) {
-      out.push({
+      const item = {
         no: seq++,
         scope: 'page',
         url: issue.url || page.url,
@@ -40,11 +41,13 @@ function collectAllIssues(suiteResult) {
         selector: issue.selector || '',
         message: issue.message || '',
         evidence: issue.evidence || null,
-      });
+      };
+      item.guide = getRemediationGuide(item);
+      out.push(item);
     }
   }
   for (const issue of suiteResult.suiteIssues || []) {
-    out.push({
+    const item = {
       no: seq++,
       scope: 'suite',
       url: issue.url || '(전체 교차)',
@@ -57,7 +60,9 @@ function collectAllIssues(suiteResult) {
       selector: issue.selector || '',
       message: issue.message || '',
       evidence: issue.evidence || null,
-    });
+    };
+    item.guide = getRemediationGuide(item);
+    out.push(item);
   }
   return out;
 }
@@ -318,6 +323,87 @@ function formatHtml(suiteResult) {
     .filter-field input { min-width: 240px; }
     .filter-field select:focus, .filter-field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .result-count { font-size: 0.88rem; color: var(--muted); margin-bottom: 8px; }
+    .msg-wrap { min-width: 0; flex: 1 1 auto; }
+    .guide-box {
+      margin-top: 8px;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      background: #f8fafc;
+      overflow: hidden;
+    }
+    .guide-box > summary {
+      cursor: pointer;
+      padding: 6px 10px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: #1e40af;
+      background: #eff6ff;
+      user-select: none;
+    }
+    .guide-box > summary:hover { background: #dbeafe; }
+    .guide-box > summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    .guide-body { padding: 10px 12px; font-size: 0.85rem; }
+    .guide-summary { margin: 0 0 8px; color: var(--text); }
+    .guide-note { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); }
+    .guide-code-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+      gap: 10px;
+    }
+    .code-panel {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      min-width: 0;
+      background: #0f172a;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .code-panel.bad .code-head { background: #fee2e2; color: #991b1b; }
+    .code-panel.good .code-head { background: #dcfce7; color: #166534; }
+    .code-panel pre {
+      margin: 0;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 0.79rem;
+      line-height: 1.45;
+      color: #f8fafc;
+      background: #0f172a;
+    }
+    .code-panel pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      border-radius: 0;
+      word-break: normal;
+      white-space: pre;
+      font-size: inherit;
+    }
+    .btn-copy {
+      min-height: 26px;
+      padding: 2px 10px;
+      border-radius: 4px;
+      border: 1px solid #166534;
+      background: #ffffff;
+      color: #166534;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-copy:hover { background: #f0fdf4; }
+    .btn-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-copy.copied { background: #166534; color: #ffffff; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; min-width: 0; }
     @media (max-width: 720px) {
       header { padding: 16px; }
@@ -457,6 +543,7 @@ function formatHtml(suiteResult) {
         </div>
       </div>
       <div id="issue-count" class="result-count" aria-live="polite"></div>
+      <div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
       <div class="table-wrap">
         <table class="issues-table">
           <caption>필터링된 접근성 점검 이슈 상세 목록</caption>
@@ -511,7 +598,10 @@ function formatHtml(suiteResult) {
       const queryEl = document.getElementById('f-query');
       const tbody = document.getElementById('issue-tbody');
       const countEl = document.getElementById('issue-count');
+      const copyStatusEl = document.getElementById('copy-status');
       const sevLabels = { defect: '확정 결함', review: '수동 확인', info: '참고' };
+      const issueByNo = new Map();
+      issues.forEach((item) => { issueByNo.set(String(item.no), item); });
 
       function esc(v) {
         return String(v == null ? '' : v)
@@ -528,6 +618,82 @@ function formatHtml(suiteResult) {
         return '<a class="url-link" href="' + safe + '" target="_blank" rel="noopener noreferrer" title="새 창 열림">'
           + safe + '<span class="sr-only"> (새 창 열림)</span></a>';
       }
+
+      function renderGuide(item) {
+        const g = item.guide;
+        if (!g || !g.after) return '';
+        let panels = '';
+        if (g.before) {
+          panels += '<div class="code-panel bad">'
+            + '<div class="code-head"><span>수정 전 (문제 패턴)</span></div>'
+            + '<pre><code>' + esc(g.before) + '</code></pre>'
+            + '</div>';
+        }
+        panels += '<div class="code-panel good">'
+          + '<div class="code-head">'
+          + '<span>수정 후 (권장 예시)</span>'
+          + '<button type="button" class="btn-copy" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' 권장 예시 코드 복사">코드 복사</button>'
+          + '</div>'
+          + '<pre><code>' + esc(g.after) + '</code></pre>'
+          + '</div>';
+        return '<details class="guide-box">'
+          + '<summary>해결 가이드 · 예시 코드 보기</summary>'
+          + '<div class="guide-body">'
+          + '<p class="guide-summary">' + esc(g.summary) + '</p>'
+          + '<div class="guide-code-grid">' + panels + '</div>'
+          + (g.note ? '<p class="guide-note">' + esc(g.note) + '</p>' : '')
+          + '</div>'
+          + '</details>';
+      }
+
+      function copyTextFallback(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (_) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+      }
+
+      async function copyCode(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch (_) {}
+        }
+        return copyTextFallback(text);
+      }
+
+      tbody.addEventListener('click', async function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('.btn-copy') : null;
+        if (!btn) return;
+        const no = btn.getAttribute('data-issue-no');
+        const item = issueByNo.get(no);
+        if (!item || !item.guide || !item.guide.after) return;
+        const copied = await copyCode(item.guide.after);
+        if (copied) {
+          btn.textContent = '복사됨 ✓';
+          btn.classList.add('copied');
+          if (copyStatusEl) copyStatusEl.textContent = '이슈 #' + no + ' 권장 예시 코드가 클립보드에 복사되었습니다.';
+          setTimeout(function () {
+            btn.textContent = '코드 복사';
+            btn.classList.remove('copied');
+          }, 1800);
+        } else {
+          btn.textContent = '복사 실패';
+          if (copyStatusEl) copyStatusEl.textContent = '클립보드 복사에 실패했습니다. 코드를 직접 선택해 복사해 주세요.';
+        }
+      });
 
       function render() {
         const sev = sevEl.value;
@@ -557,8 +723,9 @@ function formatHtml(suiteResult) {
         }
         tbody.innerHTML = filtered.map((item) => {
           const kw = (item.kwcag || []).map((c) => '<code>' + esc(c) + '</code>').join(' ') || '-';
-          const target = '<div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '');
+          const target = '<div class="msg-wrap"><div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '') + '</div>';
           const label = sevLabels[item.severity] || item.severity;
+          const content = '<div class="msg-wrap"><div>' + esc(item.message) + '</div>' + renderGuide(item) + '</div>';
           return '<tr>'
             + '<td class="num" data-label="번호"><strong>#' + esc(item.no) + '</strong></td>'
             + '<td data-label="심각도"><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
@@ -567,7 +734,7 @@ function formatHtml(suiteResult) {
             + '<td data-label="KWCAG">' + kw + '</td>'
             + '<td data-label="뷰포트"><code>' + esc(item.viewport) + '</code></td>'
             + '<td data-label="대상">' + target + '</td>'
-            + '<td data-label="내용">' + esc(item.message) + '</td>'
+            + '<td data-label="내용">' + content + '</td>'
             + '</tr>';
         }).join('');
       }
