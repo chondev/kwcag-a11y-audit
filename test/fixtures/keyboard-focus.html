@@ -10,7 +10,12 @@
     .dark-bar { background: #1157c7; padding: 8px; }
     #dual-ring-btn { color: #ffffff; background: transparent; border: 0; }
     #dual-ring-btn:focus { outline: 2px solid #005fcc; outline-offset: 2px; box-shadow: 0 0 0 2px #ffffff; }
+    #transition-dual-ring-btn { color: #ffffff; background: transparent; border: 0; transition: box-shadow 0.2s ease-in-out; }
+    #transition-dual-ring-btn:focus { outline: 3px solid #172638; outline-offset: 3px; box-shadow: 0 0 0 3px #ffffff; }
     #low-contrast-ring-btn:focus { outline: 2px solid #dddddd; box-shadow: none; }
+    .sr-radio { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .sr-radio-label { display: inline-block; padding: 4px 8px; }
+    #styled-radio:focus + label { outline: 3px solid #172638; box-shadow: 0 0 0 3px #ffffff; }
     .two-col { display: flex; gap: 240px; align-items: flex-start; margin-top: 20px; }
     .col-left { width: 200px; }
     .col-left-spacer { height: 280px; }
@@ -28,8 +33,15 @@
     <button id="good-btn" type="button">Good Button</button>
     <div class="dark-bar">
       <button id="dual-ring-btn" type="button">Dual Halo Focus Ring</button>
+      <button id="transition-dual-ring-btn" type="button">Transitioned Halo Focus Ring</button>
     </div>
     <button id="low-contrast-ring-btn" type="button">Low Contrast Focus Ring</button>
+    <div>
+      <input id="styled-radio" class="sr-radio" type="radio" name="grp1" value="1">
+      <label class="sr-radio-label" for="styled-radio">커스텀 라디오 선택지</label>
+      <input id="broken-hidden-radio" class="sr-radio" type="radio" name="grp2" value="1">
+      <label class="sr-radio-label" for="broken-hidden-radio">포커스 표시 없는 라디오</label>
+    </div>
     <button id="no-ring" type="button">No Focus Ring</button>
     <a id="no-href-anchor" class="fake-btn" onclick="return false;">No Href Link</a>
     <div id="div-onclick" onclick="return false;">Clickable Div</div>

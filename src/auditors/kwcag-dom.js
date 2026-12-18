@@ -172,7 +172,7 @@ function collectKwcagDomInPage(opts = {}) {
 
   // 1. Tables (3-1, 3-2)
   document.querySelectorAll('table').forEach((table) => {
-    if (!isVisuallyRendered(table) || isIgnored(table)) return;
+    if (!isVisuallyRendered(table) || isHiddenFromAT(table) || isIgnored(table)) return;
     const role = (table.getAttribute('role') || '').toLowerCase();
     if (role === 'presentation' || role === 'none') return;
 
@@ -250,7 +250,7 @@ function collectKwcagDomInPage(opts = {}) {
   const checkedStateEls = new Set();
 
   document.querySelectorAll('[role="tab"], .active, .on, .current, .selected').forEach((el) => {
-    if (!isVisuallyRendered(el) || isIgnored(el)) return;
+    if (!isVisuallyRendered(el) || isHiddenFromAT(el) || isIgnored(el)) return;
     if (el.closest('header, nav, footer, .slick-dots, .swiper-pagination, .bx-pager')) return;
     if (checkedStateEls.has(el)) return;
 
@@ -384,7 +384,7 @@ function collectKwcagDomInPage(opts = {}) {
   const rowLabels = new Map();
 
   document.querySelectorAll('label[for]').forEach((lab) => {
-    if (!isVisuallyRendered(lab) || isIgnored(lab)) return;
+    if (!isVisuallyRendered(lab) || isHiddenFromAT(lab) || isIgnored(lab)) return;
     const f = norm(lab.getAttribute('for'));
     if (f && !document.getElementById(f)) {
       pushIssue('review', 'form', 'broken-label-for', `<label for="${f}"> 대상 id="${f}" 요소가 DOM에 없습니다.`, lab);
@@ -419,6 +419,7 @@ function collectKwcagDomInPage(opts = {}) {
         }
         return;
       }
+      if (isHiddenFromAT(ctrl)) return;
 
       const ariaLabel = norm(ctrl.getAttribute('aria-label'));
       const titleAttr = norm(ctrl.getAttribute('title'));
@@ -514,7 +515,7 @@ function collectKwcagDomInPage(opts = {}) {
 
   const invImagesMap = new Map();
   document.querySelectorAll('img').forEach((img) => {
-    if (!isVisuallyRendered(img) || isIgnored(img)) return;
+    if (!isVisuallyRendered(img) || isHiddenFromAT(img) || isIgnored(img)) return;
     const alt = norm(img.getAttribute('alt'));
     if (alt && BAD_ALT_RE.test(alt)) {
       pushIssue('review', 'content', 'alt-quality-suspect', `alt에 파일명·군더더기 표현이 포함되어 있습니다("${alt.slice(0, 50)}").`, img);

@@ -6,6 +6,15 @@
   <style>
     .hidden-caption { display: none; }
     .hidden-notice { display: none; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
   </style>
 </head>
 <body>
@@ -48,6 +57,19 @@
     <!-- Sensory instruction -->
     <p class="notice">오른쪽 버튼을 클릭하여 신청을 완료하세요.</p>
     <a href="/files/guide.pdf">안내서 PDF</a>
+
+    <!-- Modal background hidden from AT via aria-hidden="true" should not false-positive -->
+    <div id="modal-bg" aria-hidden="true">
+      <table id="bg-table">
+        <caption class="sr-only">배경 모달 아래 정상 표 제목</caption>
+        <thead>
+          <tr><th scope="col">항목</th><th scope="col">값</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>X</td><td>1</td></tr>
+        </tbody>
+      </table>
+    </div>
   </main>
 </body>
 </html>

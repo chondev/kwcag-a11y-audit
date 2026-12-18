@@ -11,6 +11,30 @@ function collectHeadingsInPage(ajaxSelectors = []) {
   const POP = /popup|modal|dialog|^layer/i;
   const nodes = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]'));
 
+  function isVisibleBox(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.hidden) return false;
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.opacity === '0') return false;
+    }
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  const hasActiveModal = Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]')).some((m) => {
+    for (let n = m; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.hidden) return false;
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    }
+    const r = m.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return true;
+    // Wrapper around position:fixed modal child can collapse to 0x0
+    return Array.from(m.children).some((child) => isVisibleBox(child));
+  });
+
   function hiddenFromAT(el) {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
       if (n.hidden || n.getAttribute('aria-hidden') === 'true') return true;
@@ -19,6 +43,18 @@ function collectHeadingsInPage(ajaxSelectors = []) {
       if (n === el && cs.visibility === 'hidden') return true;
     }
     return getComputedStyle(el).visibility === 'hidden';
+  }
+
+  function hiddenOnlyByAncestorAriaHidden(el) {
+    if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+    const selfCs = getComputedStyle(el);
+    if (selfCs.display === 'none' || selfCs.visibility === 'hidden') return false;
+    let hasAncestorAriaHidden = false;
+    for (let n = el.parentElement; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.hidden || getComputedStyle(n).display === 'none') return false;
+      if (n.getAttribute('aria-hidden') === 'true') hasAncestorAriaHidden = true;
+    }
+    return hasAncestorAriaHidden;
   }
 
   function visuallyHidden(el) {
@@ -116,6 +152,7 @@ function collectHeadingsInPage(ajaxSelectors = []) {
       path: shortPath(el),
       region: region(el),
       exposed: !hiddenFromAT(el),
+      hiddenByModalBackdrop: hasActiveModal && !inPopup(el) && hiddenOnlyByAncestorAriaHidden(el),
       visuallyHidden: visuallyHidden(el),
       inPopup: inPopup(el),
       inAjax: ajaxSelectors.some((s) => Boolean(el.closest(s))),
@@ -138,7 +175,8 @@ function analyzeHeadings(headings, headingExceptions = []) {
   const rawIssues = [];
   const h1s = flow.filter((h) => h.level === 1);
 
-  if (h1s.length === 0) {
+  const hasModalBackdropH1 = headings.some((h) => h.level === 1 && !h.inPopup && h.hiddenByModalBackdrop);
+  if (h1s.length === 0 && !hasModalBackdropH1) {
     rawIssues.push({ type: 'no-h1', message: '문서에 노출된 h1 헤딩이 없습니다.' });
   }
   if (h1s.length > 1) {

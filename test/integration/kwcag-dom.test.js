@@ -55,6 +55,10 @@ describe('kwcag-dom auditor', () => {
     assert.equal(ruleIds.has('select-onchange-jump'), true);
     assert.equal(ruleIds.has('sensory-instruction'), true);
 
+    const hiddenCaptionIssues = issues.filter((i) => i.ruleId === 'table-hidden-caption');
+    assert.equal(hiddenCaptionIssues.length, 1);
+    assert.match(hiddenCaptionIssues[0].selector, /#bad-table/);
+
     assert.equal(result.pages[0].auditorMeta['kwcag-dom'].attachmentCount, 1);
   });
 });

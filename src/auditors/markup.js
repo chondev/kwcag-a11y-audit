@@ -352,6 +352,9 @@ function formatMarkupMessage(rawMessage) {
   if ((match = m.match(/^Bad value\s+[“"']([^”"']*)[”"']\s+for attribute\s+[“"']([^”"']+)[”"']\s+on element\s+[“"']([^”"']+)[”"']/i))) {
     return `<${match[3]}> 요소의 "${match[2]}" 속성 값("${match[1]}")이 올바르지 않습니다.`;
   }
+  if ((match = m.match(/^CSS:\s*[“"']([^”"']+)[”"']:\s*only\s+[“"']0[”"']\s+can be a\s+[“"']unit[”"']/i))) {
+    return `CSS "${match[1]}" 속성 값에 단위가 누락되었습니다(0이 아닌 숫자에는 px 등 단위 필요).`;
+  }
 
   return `[HTML 문법] ${m}`;
 }

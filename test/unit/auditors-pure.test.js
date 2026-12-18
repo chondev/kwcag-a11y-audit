@@ -41,6 +41,16 @@ describe('pure auditor analysis helpers', () => {
     ]);
     assert.equal(dup.issues.length, 1);
     assert.equal(dup.issues[0].ruleId, 'duplicate-title');
+
+    const modalBackdropOnly = analyzeHeadings([
+      { idx: 0, level: 1, text: 'Page Title', empty: false, path: 'main > h1', region: 'main', exposed: false, hiddenByModalBackdrop: true, inPopup: false },
+    ]);
+    assert.equal(modalBackdropOnly.issues.some((i) => i.type === 'no-h1'), false);
+
+    const hiddenWithoutModal = analyzeHeadings([
+      { idx: 0, level: 1, text: 'Page Title', empty: false, path: 'main > h1', region: 'main', exposed: false, hiddenByModalBackdrop: false, inPopup: false },
+    ]);
+    assert.equal(hiddenWithoutModal.issues.some((i) => i.type === 'no-h1'), true);
   });
 
   it('extracts WCAG/KWCAG mappings, partitions exclusions, and redacts sensitive snippets', () => {
@@ -73,6 +83,10 @@ describe('pure auditor analysis helpers', () => {
     assert.match(
       formatMarkupMessage('“td” start tag in table body.'),
       /<tbody> 내부에 <tr> 없이 <td>/
+    );
+    assert.match(
+      formatMarkupMessage('CSS: “right”: only “0” can be a “unit”. You must put a unit after your number.'),
+      /CSS "right" 속성 값에 단위가 누락되었습니다/
     );
 
     const ctrl = findControlChars('<div>ok\u0007bad</div>');

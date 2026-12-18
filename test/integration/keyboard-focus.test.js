@@ -59,6 +59,21 @@ describe('keyboard-focus auditor', () => {
       'Dual-color halo focus ring on dark background should not trigger low-contrast-focus-ring'
     );
     assert.equal(
+      issues.some((i) => i.ruleId === 'low-contrast-focus-ring' && /#transition-dual-ring-btn/.test(i.selector || '')),
+      false,
+      'Transitioned dual-color halo focus ring should finish CSSTransition before contrast evaluation'
+    );
+    assert.equal(
+      issues.some((i) => i.ruleId === 'hidden-focus-target' && /#styled-radio/.test(i.selector || '')),
+      false,
+      'Visually hidden radio with visible sibling label focus ring should not trigger hidden-focus-target'
+    );
+    assert.equal(
+      issues.some((i) => i.ruleId === 'hidden-focus-target' && /#broken-hidden-radio/.test(i.selector || '')),
+      true,
+      'Visually hidden radio without any visible focus ring should still trigger hidden-focus-target'
+    );
+    assert.equal(
       issues.some((i) => i.ruleId === 'low-contrast-focus-ring' && /#low-contrast-ring-btn/.test(i.selector || '')),
       true,
       'Single low-contrast focus ring should still trigger low-contrast-focus-ring'

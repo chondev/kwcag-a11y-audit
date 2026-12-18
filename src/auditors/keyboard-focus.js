@@ -109,9 +109,14 @@ function prepareFocusAuditInPage() {
     .forEach((el) => {
       const kfaId = String(seq++);
       el.dataset.kfaId = kfaId;
+      const isCheckOrRadio = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type);
+      const assocLabel = (isCheckOrRadio && el.id)
+        ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+        : null;
       snapMap.set(kfaId, {
         self: snapshotStyle(el),
         parent: el.parentElement ? snapshotStyle(el.parentElement) : null,
+        label: assocLabel && assocLabel !== el.parentElement ? snapshotStyle(assocLabel) : null,
       });
     });
 
@@ -215,27 +220,37 @@ function inspectActiveElementInPage() {
     return 'other';
   }
 
-  const kfaId = el.dataset ? el.dataset.kfaId : null;
-  const before = (window.__kfaSnap && kfaId && window.__kfaSnap.get(kfaId)) || null;
-  const afterSelf = snapshotStyle(el);
-  const afterParent = el.parentElement ? snapshotStyle(el.parentElement) : null;
-  const selfOutlineWidth = parseFloat(afterSelf.outlineWidth) || 0;
-  const selfHasOutline = afterSelf.outlineStyle !== 'none' && selfOutlineWidth > 0;
-  const parentOutlineWidth = afterParent ? (parseFloat(afterParent.outlineWidth) || 0) : 0;
-  const parentHasRing = Boolean(
-    afterParent
-    && (
-      (afterParent.outlineStyle !== 'none' && parentOutlineWidth > 0)
-      || (before && before.parent && before.parent.boxShadow !== afterParent.boxShadow)
-    )
-  );
-  const selfHasIndicator = before ? hasVisualChange(before.self, afterSelf) : selfHasOutline;
+  function finishTransitions(node) {
+    if (!node || typeof node.getAnimations !== 'function') return;
+    try {
+      node.getAnimations().forEach((anim) => {
+        if (typeof CSSTransition !== 'undefined' && anim instanceof CSSTransition) {
+          anim.finish();
+        }
+      });
+    } catch (_) {}
+  }
 
-  let outlineContrast = null;
-  if (selfHasOutline && afterSelf.outlineStyle !== 'auto') {
-    const oc = parseRgb(afterSelf.outlineColor);
-    const bg = effectiveBg(el.parentElement || el);
-    const shadowColors = parseBoxShadowColors(afterSelf.boxShadow);
+  function isElementVisuallyShown(node) {
+    if (!node) return false;
+    const nr = node.getBoundingClientRect();
+    const ncs = getComputedStyle(node);
+    return (
+      nr.width > 1
+      && nr.height > 1
+      && ncs.display !== 'none'
+      && ncs.visibility !== 'hidden'
+      && ncs.opacity !== '0'
+    );
+  }
+
+  function computeOutlineContrast(targetNode, styleSnap) {
+    const ow = parseFloat(styleSnap.outlineWidth) || 0;
+    const hasOut = styleSnap.outlineStyle !== 'none' && ow > 0;
+    if (!hasOut || styleSnap.outlineStyle === 'auto') return null;
+    const oc = parseRgb(styleSnap.outlineColor);
+    const bg = effectiveBg(targetNode.parentElement || targetNode);
+    const shadowColors = parseBoxShadowColors(styleSnap.boxShadow);
     const ratios = [];
     if (oc && oc.a > 0.1 && bg) {
       ratios.push(contrast(oc, bg));
@@ -246,14 +261,50 @@ function inspectActiveElementInPage() {
         ratios.push(contrast(sc, bg));
       }
     }
-    if (ratios.length > 0) {
-      outlineContrast = Math.round(Math.max(...ratios) * 100) / 100;
-    }
+    if (ratios.length === 0) return null;
+    return Math.round(Math.max(...ratios) * 100) / 100;
   }
+
+  const isCheckOrRadio = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type);
+  const assocLabel = (isCheckOrRadio && el.id)
+    ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+    : null;
+  const siblingLabel = assocLabel && assocLabel !== el.parentElement ? assocLabel : null;
+
+  finishTransitions(el);
+  finishTransitions(el.parentElement);
+  finishTransitions(siblingLabel);
+
+  const kfaId = el.dataset ? el.dataset.kfaId : null;
+  const before = (window.__kfaSnap && kfaId && window.__kfaSnap.get(kfaId)) || null;
+  const afterSelf = snapshotStyle(el);
+  const afterParent = el.parentElement ? snapshotStyle(el.parentElement) : null;
+  const afterLabel = siblingLabel ? snapshotStyle(siblingLabel) : null;
+  const selfOutlineWidth = parseFloat(afterSelf.outlineWidth) || 0;
+  const selfHasOutline = afterSelf.outlineStyle !== 'none' && selfOutlineWidth > 0;
+  const parentOutlineWidth = afterParent ? (parseFloat(afterParent.outlineWidth) || 0) : 0;
+  const parentHasRing = Boolean(
+    afterParent
+    && (
+      (afterParent.outlineStyle !== 'none' && parentOutlineWidth > 0)
+      || (before && before.parent && before.parent.boxShadow !== afterParent.boxShadow)
+    )
+  );
+  const labelOutlineWidth = afterLabel ? (parseFloat(afterLabel.outlineWidth) || 0) : 0;
+  const labelHasRing = Boolean(
+    siblingLabel
+    && isElementVisuallyShown(siblingLabel)
+    && afterLabel
+    && (
+      (afterLabel.outlineStyle !== 'none' && labelOutlineWidth > 0)
+      || (before && before.label && hasVisualChange(before.label, afterLabel))
+      || (!before && parseBoxShadowColors(afterLabel.boxShadow).length > 0)
+    )
+  );
+  const selfHasIndicator = before ? hasVisualChange(before.self, afterSelf) : selfHasOutline;
 
   const r = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
-  const isCheckOrRadio = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type);
   const isSkipCandidate = el.tagName === 'A' && /^#.+/.test(el.getAttribute('href') || '');
   const isFixed = Boolean(el.closest('[style*="position: fixed"], [style*="position:fixed"]'))
     || cs.position === 'fixed';
@@ -263,6 +314,27 @@ function inspectActiveElementInPage() {
     || cs.visibility === 'hidden'
     || r.right <= 0
     || r.left >= window.innerWidth + 50;
+
+  const outlineContrast = (isCheckOrRadio && hiddenRect && labelHasRing)
+    ? computeOutlineContrast(siblingLabel, afterLabel)
+    : computeOutlineContrast(el, afterSelf);
+
+  const labelFallbackText = (() => {
+    const alb = el.getAttribute('aria-labelledby');
+    if (alb) {
+      const joined = alb
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent || '')
+        .join(' ')
+        .trim();
+      if (joined) return joined;
+    }
+    return (assocLabel && (assocLabel.innerText || assocLabel.textContent)) || '';
+  })();
+
+  const posRect = (isCheckOrRadio && hiddenRect && labelHasRing && siblingLabel)
+    ? siblingLabel.getBoundingClientRect()
+    : r;
 
   return {
     kfaId,
@@ -275,6 +347,7 @@ function inspectActiveElementInPage() {
       || el.textContent
       || el.getAttribute('aria-label')
       || el.getAttribute('title')
+      || labelFallbackText
       || ''
     ).replace(/\s+/g, ' ').trim().slice(0, 40),
     region: region(el),
@@ -282,14 +355,15 @@ function inspectActiveElementInPage() {
     isSkipCandidate,
     isFixed,
     hiddenRect,
-    hasIndicator: selfHasIndicator || parentHasRing,
-    parentHasRing,
+    hasIndicator: selfHasIndicator || parentHasRing || labelHasRing,
+    parentHasRing: parentHasRing || labelHasRing,
+    labelHasRing,
     outlineStyle: afterSelf.outlineStyle,
     outlineWidth: afterSelf.outlineWidth,
     outlineContrast,
-    topDoc: Math.round(r.top + window.scrollY),
-    leftDoc: Math.round(r.left + window.scrollX),
-    rightDoc: Math.round(r.right + window.scrollX),
+    topDoc: Math.round(posRect.top + window.scrollY),
+    leftDoc: Math.round(posRect.left + window.scrollX),
+    rightDoc: Math.round(posRect.right + window.scrollX),
     rect: { w: Math.round(r.width), h: Math.round(r.height) },
   };
 }
