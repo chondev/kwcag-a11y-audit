@@ -371,6 +371,18 @@ const RULE_BUILDERS = {
       note: '인접한 버튼 간 간격도 함께 확보하면 모바일 오조작을 줄일 수 있습니다.',
     };
   },
+  'wcag-target-size-aa': (issue) => {
+    const sel = safeSelector(issue.selector, '.target-btn');
+    const w = issue.evidence?.width ?? '?';
+    const h = issue.evidence?.height ?? '?';
+    const dist = issue.evidence?.nearestCenter;
+    return {
+      summary: `WCAG 2.5.8 최소 조작영역(24×24px) 및 인접 간격${dist ? `(${dist}px < 24px)` : ''} 기준을 충족하지 못했습니다(${w}×${h}px). 요소 크기를 24×24px 이상으로 키우거나 인접 요소와의 간격을 넓히세요.`,
+      before: `${sel} {\n  width: ${typeof w === 'number' ? `${w}px` : '20px'};\n  height: ${typeof h === 'number' ? `${h}px` : '20px'};\n}`,
+      after: `${sel} {\n  min-width: 24px;\n  min-height: 24px;\n  margin: 4px;\n}`,
+      note: '24×24px 이상 크기를 확보하거나, 중심 기준 24px 원이 인접 컨트롤과 겹치지 않도록 간격을 띄우면 WCAG 2.5.8을 충족합니다.',
+    };
+  },
   'external-target-size': () => ({
     summary: '외부 위젯/임베드 영역의 조작 크기가 기준에 미달합니다. 위젯 설정 또는 래퍼 크기를 조정할 수 있는지 확인하세요.',
     before: '<!-- 외부 위젯 기본 소형 버튼 -->',
@@ -750,10 +762,10 @@ const RULE_BUILDERS = {
     note: '브라우저 탭 제목과 스크린리더 첫 안내에 사용됩니다.',
   }),
   'aria-required-attr': () => ({
-    summary: '지정한 ARIA role에 필수 상태 속성이 누락되었습니다. 해당 role의 필수 속성을 추가하세요.',
+    summary: '지정한 ARIA role에 필수 상태 속성이 누락되었습니다. 가능하면 키보드·상태가 기본 지원되는 네이티브 HTML 요소(<input type="checkbox"> 등)로 교체하세요.',
     before: '<div role="checkbox">약관 동의</div>',
-    after: '<div role="checkbox" aria-checked="false" tabindex="0">약관 동의</div>\n<!-- 권장: <input type="checkbox" id="agree"><label for="agree">약관 동의</label> -->',
-    note: '가능하면 ARIA 위젯 대신 네이티브 HTML 요소를 사용하면 필수 속성 누락을 원천 방지할 수 있습니다.',
+    after: '<input type="checkbox" id="agree">\n<label for="agree">약관 동의</label>',
+    note: '부득이 커스텀 role="checkbox"를 유지해야 한다면 aria-checked="false", tabindex="0"과 함께 click·Space 키 입력 시 aria-checked 값을 토글하는 JavaScript 핸들러를 반드시 구현하세요.',
   }),
   'aria-valid-attr-value': () => ({
     summary: 'ARIA 속성 값이 명세에 맞지 않거나(예: aria-expanded="yes") 참조 ID가 존재하지 않습니다.',

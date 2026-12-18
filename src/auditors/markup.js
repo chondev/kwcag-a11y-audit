@@ -193,13 +193,29 @@ function filterRuntimeDuplicateIds(domIdCounts, rawDuplicateIds) {
   const runtimeDups = [];
   if (!domIdCounts || typeof domIdCounts !== 'object') return runtimeDups;
 
+  if (Array.isArray(domIdCounts)) {
+    for (const entry of domIdCounts) {
+      if (!entry || typeof entry !== 'object') continue;
+      const id = String(entry.id || '');
+      const count = Number(entry.count) || 0;
+      if (id && count >= 2 && !rawSet.has(id)) {
+        runtimeDups.push({
+          id,
+          count,
+          elements: Array.isArray(entry.elements) ? entry.elements : [],
+        });
+      }
+    }
+    return runtimeDups;
+  }
+
   for (const [id, item] of Object.entries(domIdCounts)) {
-    const count = typeof item === 'number' ? item : item.count;
+    const count = typeof item === 'number' ? item : item?.count;
     if (count >= 2 && !rawSet.has(id)) {
       runtimeDups.push({
         id,
         count,
-        elements: item.elements || [],
+        elements: (item && Array.isArray(item.elements)) ? item.elements : [],
       });
     }
   }
@@ -283,17 +299,21 @@ function runVnuValidator(htmlString, { javaCmd = null, vnuJarPath = null, timeou
 }
 
 function collectDomIdsInPage() {
-  const counts = {};
+  const counts = new Map();
   document.querySelectorAll('[id]').forEach((el) => {
     const id = el.getAttribute('id');
     if (!id) return;
-    if (!counts[id]) counts[id] = { count: 0, elements: [] };
-    counts[id].count += 1;
-    if (counts[id].elements.length < 5) {
-      counts[id].elements.push(el.tagName.toLowerCase());
+    let entry = counts.get(id);
+    if (!entry) {
+      entry = { id, count: 0, elements: [] };
+      counts.set(id, entry);
+    }
+    entry.count += 1;
+    if (entry.elements.length < 5) {
+      entry.elements.push(el.tagName.toLowerCase());
     }
   });
-  return counts;
+  return Array.from(counts.values());
 }
 
 function formatMarkupMessage(rawMessage) {

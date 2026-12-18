@@ -2,7 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { analyzeTargets } = require('../../src/auditors/target-size');
+const { analyzeTargets, toIssues } = require('../../src/auditors/target-size');
 const { analyzeHeadings, analyzePageTitles, normalizeUrlForTitle } = require('../../src/auditors/heading-title');
 const { extractWcagCodes, mapWcagToKwcag, sanitizeHtmlSnippet, partitionExclusions } = require('../../src/auditors/axe');
 const { classifyMessage, formatMarkupMessage, findControlChars, filterRuntimeDuplicateIds } = require('../../src/auditors/markup');
@@ -19,6 +19,36 @@ describe('pure auditor analysis helpers', () => {
 
     const mob = analyzeTargets(sample, { viewport: 'mobile' });
     assert.equal(mob.counts.fail, 2);
+
+    // Isolated 20x20px target: spacing exception satisfied for WCAG 2.5.8
+    const isolated = analyzeTargets(
+      [{ tag: 'button', name: 'Solo', path: 'button#solo', w: 20, h: 20, fullW: 20, fullH: 20, clipped: false, inline: false, viaLabel: false, cx: 100, cy: 100 }],
+      { viewport: 'mobile' }
+    );
+    const kwcagIssues = toIssues(isolated.targets, { viewport: 'mobile', url: 'https://example.com', standard: 'kwcag22' });
+    assert.equal(kwcagIssues[0].severity, 'defect');
+    assert.deepEqual(kwcagIssues[0].kwcag, ['12-1']);
+    assert.deepEqual(kwcagIssues[0].wcag, []);
+
+    const wcag22Isolated = toIssues(isolated.targets, { viewport: 'mobile', url: 'https://example.com', standard: 'wcag22aa' });
+    assert.equal(wcag22Isolated[0].severity, 'info');
+    assert.deepEqual(wcag22Isolated[0].wcag, []);
+
+    const wcag21aIsolated = toIssues(isolated.targets, { viewport: 'mobile', url: 'https://example.com', standard: 'wcag21a' });
+    assert.equal(wcag21aIsolated[0].severity, 'info');
+    assert.deepEqual(wcag21aIsolated[0].wcag, []);
+
+    // Crowded 20x20px targets (nearestCenter = 20 < 24): fails WCAG 2.5.8 AA
+    const crowded = analyzeTargets(
+      [
+        { tag: 'button', name: 'A', path: 'button#a', w: 20, h: 20, fullW: 20, fullH: 20, clipped: false, inline: false, viaLabel: false, cx: 10, cy: 10 },
+        { tag: 'button', name: 'B', path: 'button#b', w: 20, h: 20, fullW: 20, fullH: 20, clipped: false, inline: false, viaLabel: false, cx: 30, cy: 10 },
+      ],
+      { viewport: 'mobile' }
+    );
+    const wcag22Crowded = toIssues(crowded.targets, { viewport: 'mobile', url: 'https://example.com', standard: 'wcag22aa' });
+    assert.equal(wcag22Crowded[0].severity, 'defect');
+    assert.deepEqual(wcag22Crowded[0].wcag, ['2.5.8']);
   });
 
   it('analyzes heading flow exceptions and normalizes URLs for title uniqueness', () => {

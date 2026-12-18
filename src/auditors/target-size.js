@@ -351,17 +351,152 @@ function analyzeTargets(targets, options = {}) {
   };
 }
 
-function toIssues(analyzedTargets, { viewport = 'desktop', url = null, mobileMinPx = 24, desktopDiagonalMinPx = 22.68 } = {}) {
+function toIssues(
+  analyzedTargets,
+  {
+    viewport = 'desktop',
+    url = null,
+    mobileMinPx = 24,
+    desktopDiagonalMinPx = 22.68,
+    standard = 'kwcag22',
+  } = {}
+) {
   const isMobile = viewport === 'mobile';
+  const isWcag22Strict = standard === 'wcag22aa' || standard === 'strict';
+  const isWcag21AOnly = standard === 'wcag21a';
   const issues = [];
 
   for (const t of analyzedTargets) {
+    const wcag258Failed = Boolean(t.strict && t.strict.aa);
+    const wcag258SpacingExempt = Boolean(t.strict && t.strict.aaRaw && !t.strict.aa);
+    const wcagCodes = wcag258Failed && !isWcag21AOnly ? ['2.5.8'] : [];
+
+    if (t.verdict === 'external') {
+      issues.push({
+        auditor: 'target-size',
+        ruleId: 'external-target-size',
+        kwcag: ['12-1'],
+        wcag: wcagCodes,
+        severity: isWcag21AOnly ? 'info' : 'review',
+        viewport,
+        url,
+        selector: t.path,
+        message: `외부 삽입 컨트롤(${t.externalId}) 조작영역 크기 확인이 필요합니다 (${t.w}×${t.h}px, 대각선 ${t.diagonal}px).`,
+        evidence: {
+          externalId: t.externalId,
+          tag: t.tag,
+          name: t.name,
+          width: t.w,
+          height: t.h,
+          diagonal: t.diagonal,
+          nearestCenter: t.nearestCenter,
+          wcag258Failed,
+          wcag258SpacingExempt,
+          notes: t.notes,
+        },
+      });
+      continue;
+    }
+
+    // Under wcag22aa / strict: enforce WCAG 2.5.8 AA (size < 24x24 AND spacing exception not met)
+    if (isWcag22Strict) {
+      if (wcag258Failed) {
+        issues.push({
+          auditor: 'target-size',
+          ruleId: isMobile ? 'mobile-target-size' : 'wcag-target-size-aa',
+          kwcag: ['12-1'],
+          wcag: ['2.5.8'],
+          severity: 'defect',
+          viewport,
+          url,
+          selector: t.path,
+          message: `WCAG 2.5.8 최소 조작영역(24×24px) 미달 및 인접 간격 부족(${t.w}×${t.h}px, 인접 중심거리 ${t.nearestCenter}px < 24px).`,
+          evidence: {
+            tag: t.tag,
+            name: t.name,
+            width: t.w,
+            height: t.h,
+            diagonal: t.diagonal,
+            minPx: WCAG_AA_PX,
+            viaLabel: t.viaLabel,
+            pseudoBox: t.pseudoBox || null,
+            clipped: t.clipped,
+            nearestCenter: t.nearestCenter,
+            wcag258Failed: true,
+            wcag258SpacingExempt: false,
+            region: t.region,
+            notes: t.notes,
+          },
+        });
+      } else if (t.verdict === 'fail' || t.verdict === 'note') {
+        const spacingNote = wcag258SpacingExempt
+          ? 'WCAG 2.5.8 간격 예외 충족(인접 요소 없음 또는 24px 이상 이격), '
+          : '';
+        issues.push({
+          auditor: 'target-size',
+          ruleId: 'target-size-note',
+          kwcag: ['12-1'],
+          wcag: [],
+          severity: 'info',
+          viewport,
+          url,
+          selector: t.path,
+          message: `조작영역 참고 사항(${spacingNote}KWCAG 12-1 기준 참고): ${(t.notes || []).join(', ') || `${t.w}×${t.h}px`} (${t.w}×${t.h}px).`,
+          evidence: {
+            tag: t.tag,
+            name: t.name,
+            width: t.w,
+            height: t.h,
+            diagonal: t.diagonal,
+            viaLabel: t.viaLabel,
+            pseudoBox: t.pseudoBox || null,
+            nearestCenter: t.nearestCenter,
+            wcag258Failed: false,
+            wcag258SpacingExempt,
+            notes: t.notes,
+          },
+        });
+      }
+      continue;
+    }
+
+    // Under wcag21a: WCAG 2.1 Level A does not include SC 2.5.8 or KWCAG 12-1; report as info only
+    if (isWcag21AOnly) {
+      if (t.verdict === 'fail' || t.verdict === 'note') {
+        issues.push({
+          auditor: 'target-size',
+          ruleId: 'target-size-note',
+          kwcag: ['12-1'],
+          wcag: [],
+          severity: 'info',
+          viewport,
+          url,
+          selector: t.path,
+          message: `조작영역 참고 사항(WCAG 2.1 A 범위 외 · KWCAG 12-1 참고): ${t.w}×${t.h}px, 대각선 ${t.diagonal}px.`,
+          evidence: {
+            tag: t.tag,
+            name: t.name,
+            width: t.w,
+            height: t.h,
+            diagonal: t.diagonal,
+            nearestCenter: t.nearestCenter,
+            wcag258Failed,
+            wcag258SpacingExempt,
+            notes: t.notes,
+          },
+        });
+      }
+      continue;
+    }
+
+    // Default (kwcag22): enforce KWCAG 12-1 (PC diagonal 22.68px / mobile 24x24px)
+    // Only tag wcag: ['2.5.8'] when WCAG 2.5.8 spacing check also fails
     if (t.verdict === 'fail') {
       issues.push({
         auditor: 'target-size',
         ruleId: isMobile ? 'mobile-target-size' : 'desktop-target-diagonal',
         kwcag: ['12-1'],
-        wcag: ['2.5.8'],
+        wcag: wcagCodes,
         severity: 'defect',
         viewport,
         url,
@@ -380,28 +515,9 @@ function toIssues(analyzedTargets, { viewport = 'desktop', url = null, mobileMin
           pseudoBox: t.pseudoBox || null,
           clipped: t.clipped,
           nearestCenter: t.nearestCenter,
+          wcag258Failed,
+          wcag258SpacingExempt,
           region: t.region,
-          notes: t.notes,
-        },
-      });
-    } else if (t.verdict === 'external') {
-      issues.push({
-        auditor: 'target-size',
-        ruleId: 'external-target-size',
-        kwcag: ['12-1'],
-        wcag: ['2.5.8'],
-        severity: 'review',
-        viewport,
-        url,
-        selector: t.path,
-        message: `외부 삽입 컨트롤(${t.externalId}) 조작영역 크기 확인이 필요합니다 (${t.w}×${t.h}px, 대각선 ${t.diagonal}px).`,
-        evidence: {
-          externalId: t.externalId,
-          tag: t.tag,
-          name: t.name,
-          width: t.w,
-          height: t.h,
-          diagonal: t.diagonal,
           notes: t.notes,
         },
       });
@@ -410,7 +526,7 @@ function toIssues(analyzedTargets, { viewport = 'desktop', url = null, mobileMin
         auditor: 'target-size',
         ruleId: 'target-size-note',
         kwcag: ['12-1'],
-        wcag: ['2.5.8'],
+        wcag: wcagCodes,
         severity: 'info',
         viewport,
         url,
@@ -424,6 +540,9 @@ function toIssues(analyzedTargets, { viewport = 'desktop', url = null, mobileMin
           diagonal: t.diagonal,
           viaLabel: t.viaLabel,
           pseudoBox: t.pseudoBox || null,
+          nearestCenter: t.nearestCenter,
+          wcag258Failed,
+          wcag258SpacingExempt,
           notes: t.notes,
         },
       });
@@ -444,6 +563,7 @@ const auditor = {
     const mobileMinPx = rules.mobileTargetMinPx ?? DEFAULT_MOBILE_MIN_PX;
     const desktopDiagonalMinPx = rules.desktopTargetDiagonalMinPx ?? DEFAULT_DESKTOP_DIAGONAL_MIN_PX;
     const externalTargetRules = rules.externalTargetRules || [];
+    const standard = config?.standard || 'kwcag22';
 
     const collected = await page.evaluate(collectTargetsInPage);
     const { targets, counts } = analyzeTargets(collected.targets, {
@@ -457,6 +577,7 @@ const auditor = {
       url,
       mobileMinPx,
       desktopDiagonalMinPx,
+      standard,
     });
 
     return {

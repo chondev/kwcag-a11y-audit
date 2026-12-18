@@ -116,14 +116,40 @@ function createPageResult({
     info: normalizedIssues.filter((i) => i.severity === 'info').length,
   };
 
+  const auditorEntries = Object.entries(auditorMeta || {}).filter(([key]) => !key.startsWith('_'));
+  const okAuditors = auditorEntries.filter(([, meta]) => meta && meta.status === 'ok');
+  const failedAuditors = auditorEntries.filter(([, meta]) => meta && meta.status === 'error');
+  const nonViewportSkipped = (skippedAuditors || []).filter(
+    (s) => !String(s?.reason || '').startsWith('viewport-not-supported:')
+  );
+
+  let derivedStatus = error ? 'error' : 'ok';
+  let derivedError = error ? String(error) : null;
+
+  if (!error) {
+    if (failedAuditors.length > 0) {
+      const details = failedAuditors
+        .map(([id, meta]) => `${id}: ${meta.error || 'execution error'}`)
+        .join('; ');
+      derivedStatus = okAuditors.length === 0 ? 'error' : 'partial';
+      derivedError = `Auditor execution error (${details})`;
+    } else if (okAuditors.length === 0 && nonViewportSkipped.length > 0) {
+      const details = nonViewportSkipped
+        .map((s) => `${s.auditor} (${s.reason || 'skipped'})`)
+        .join('; ');
+      derivedStatus = 'error';
+      derivedError = `No requested auditors ran: ${details}`;
+    }
+  }
+
   return {
     url: String(url),
     viewport: String(viewport),
     phase,
     title: title != null ? String(title) : null,
     httpStatus: typeof httpStatus === 'number' ? httpStatus : null,
-    status: error ? 'error' : 'ok',
-    error: error ? String(error) : null,
+    status: derivedStatus,
+    error: derivedError,
     elapsedMs: Math.max(0, Math.round(elapsedMs)),
     counts: issueCounts,
     issues: normalizedIssues,
@@ -133,8 +159,8 @@ function createPageResult({
 }
 
 function computeEvaluationStatus(pages, summary) {
-  const okPages = pages.filter((p) => p.status === 'ok');
-  if (okPages.length === 0) return 'NO_RESULTS';
+  const evaluatedPages = pages.filter((p) => p.status === 'ok' || p.status === 'partial');
+  if (evaluatedPages.length === 0) return 'NO_RESULTS';
   if (summary.defect > 0 && summary.review > 0) return 'ISSUES_AND_MANUAL_REVIEW';
   if (summary.defect > 0) return 'ISSUES_FOUND';
   if (summary.review > 0) return 'MANUAL_REVIEW_REQUIRED';
@@ -145,9 +171,10 @@ function computeExecutionStatus(pages, explicitStatus = null) {
   if (explicitStatus) return explicitStatus;
   if (pages.length === 0) return 'EMPTY';
   const failed = pages.filter((p) => p.status === 'error').length;
-  if (failed === 0) return 'COMPLETED';
+  const partial = pages.filter((p) => p.status === 'partial').length;
   if (failed === pages.length) return 'FAILED';
-  return 'PARTIAL';
+  if (failed > 0 || partial > 0) return 'PARTIAL';
+  return 'COMPLETED';
 }
 
 function createSuiteResult({

@@ -11,7 +11,7 @@ const {
 } = require('./browser');
 const { createPageResult, createSuiteResult } = require('./schema');
 const { loadBaselineFile, compareWithBaseline } = require('./baseline');
-const { resolveAuditors, supportsViewport } = require('../auditors');
+const { resolveAuditors, listAuditors, supportsViewport } = require('../auditors');
 const pkg = require('../../package.json');
 
 async function navigateToUrl(page, url, options) {
@@ -377,6 +377,9 @@ async function runViewport({
 
           const navStarted = Date.now();
           const nav = await navigateToUrl(session.page, url, config.options);
+          if (nav.httpStatus !== null && nav.httpStatus >= 400 && !config.options.allowHttpErrors) {
+            throw new Error(`HTTP ${nav.httpStatus} error response for ${url}`);
+          }
           const currentUrl = session.page.url();
           const loggedOut = await detectLoggedOut({
             auth: config.auth,
@@ -409,6 +412,8 @@ async function runViewport({
             const settleMs = Math.min(config.options.networkIdleTimeoutMs || 15000, 3000);
             await session.page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {});
           }
+          const postHookUrl = session.page.url();
+          const hookNavigated = ranBeforeHook && postHookUrl !== currentUrl;
 
           let auditOutcome;
           try {
@@ -418,7 +423,7 @@ async function runViewport({
               viewport: viewportName,
               phase,
               response: nav.response,
-              rawHtml: ranBeforeHook ? null : nav.rawHtml,
+              rawHtml: hookNavigated ? null : nav.rawHtml,
               httpStatus: nav.httpStatus,
               config,
               auditors,
@@ -506,10 +511,17 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
     throw new Error('No target URLs provided. Pass a URL argument or configure "urls".');
   }
 
-  const { auditors, missing } = resolveAuditors(
-    config.checks,
-    [...(config.plugins || []), ...(runtimeOptions.customAuditors || [])]
-  );
+  const customPool = [...(config.plugins || []), ...(runtimeOptions.customAuditors || [])];
+  const { auditors, missing } = resolveAuditors(config.checks, customPool);
+  if (missing.length > 0) {
+    const known = [
+      ...listAuditors().map((a) => a.id),
+      ...customPool.map((a) => a?.id).filter(Boolean),
+    ];
+    throw new Error(
+      `Unknown auditor(s): ${missing.join(', ')}. Available: ${[...new Set(known)].sort().join(', ')}`
+    );
+  }
   const preflight = await runPreflights(auditors, missing, config);
 
   const allPages = [];

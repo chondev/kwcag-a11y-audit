@@ -57,7 +57,7 @@ describe('markup auditor', () => {
     assert.equal(ruleIds.has('markup-runtime-duplicate-id'), true);
   });
 
-  it('gracefully skips when java executable is unavailable', async () => {
+  it('marks run as FAILED / NO_RESULTS when only markup is requested and java is unavailable', async () => {
     const result = await runSuite(
       {
         baseUrl,
@@ -69,8 +69,71 @@ describe('markup auditor', () => {
       { customAuditors: [markupAuditor.auditor] }
     );
 
-    assert.equal(result.executionStatus, 'COMPLETED');
+    assert.equal(result.executionStatus, 'FAILED');
+    assert.equal(result.evaluationStatus, 'NO_RESULTS');
     assert.equal(result.preflight.markup.ok, false);
     assert.equal(result.preflight.markup.status, 'skipped');
+  });
+
+  it('preserves server rawHtml for vnu when beforeAudit does not navigate away', async () => {
+    const result = await runSuite(
+      {
+        baseUrl,
+        urls: ['/'],
+        viewports: { desktop: { width: 1280, height: 800 } },
+        checks: ['markup'],
+        async beforeAudit() {
+          // No-op hook on the same page
+        },
+      },
+      { customAuditors: [markupAuditor.auditor] }
+    );
+
+    assert.equal(result.executionStatus, 'COMPLETED');
+    const ruleIds = new Set(result.pages[0].issues.map((i) => i.ruleId));
+    assert.equal(ruleIds.has('markup-duplicate-attr'), true);
+    assert.equal(ruleIds.has('markup-unclosed'), true);
+  });
+
+  it('handles prototype-key DOM IDs like id="constructor" without throwing and still detects runtime duplicates', async () => {
+    const protoHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>Proto ID</title></head><body>
+      <main><h1>Proto Test</h1><div id="constructor">A</div><div id="box">B</div></main>
+      <script>
+        const d = document.createElement('div');
+        d.id = 'box';
+        document.body.appendChild(d);
+      </script>
+    </body></html>`;
+
+    const srv = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(protoHtml);
+    });
+    let protoUrl;
+    await new Promise((resolve) => {
+      srv.listen(0, '127.0.0.1', () => {
+        protoUrl = `http://127.0.0.1:${srv.address().port}/`;
+        resolve();
+      });
+    });
+
+    try {
+      const result = await runSuite(
+        {
+          urls: [protoUrl],
+          viewports: { desktop: { width: 1280, height: 800 } },
+          checks: ['markup'],
+        },
+        { customAuditors: [markupAuditor.auditor] }
+      );
+
+      assert.equal(result.executionStatus, 'COMPLETED');
+      assert.equal(result.pages[0].auditorMeta.markup.status, 'ok');
+      const runtimeDups = result.pages[0].issues.filter((i) => i.ruleId === 'markup-runtime-duplicate-id');
+      assert.equal(runtimeDups.some((i) => i.selector === '#box'), true);
+    } finally {
+      srv.closeAllConnections?.();
+      await new Promise((resolve) => srv.close(resolve));
+    }
   });
 });

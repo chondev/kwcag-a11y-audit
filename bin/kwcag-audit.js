@@ -408,7 +408,11 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
   if (written.markdown) log(`Markdown report: ${written.markdown}`);
   if (written.html) log(`HTML report: ${written.html}`);
 
-  if (suiteResult.executionStatus === 'FAILED') {
+  if (
+    suiteResult.executionStatus === 'FAILED'
+    || suiteResult.executionStatus === 'PARTIAL'
+    || suiteResult.executionStatus === 'EMPTY'
+  ) {
     return 1;
   }
   if (suiteResult.baselineDiff && config.options.failOnNewOnly !== false) {
