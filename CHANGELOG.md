@@ -2,6 +2,15 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
+## [0.2.1] - 2026-12-18
+
+### Fixed
+- **일부 점검기 누락 및 0건 실행 집계 정합성 강화**:
+  - `markup,axe` 실행 시 Java 미설치 등 preflight/의존성 사유로 일부 점검기가 건너뛴 경우 `COMPLETED` 대신 `PARTIAL`(CLI 종료 코드 `1`)로 정확히 집계
+  - `--mobile --checks=markup`처럼 요청한 뷰포트에서 실행된 점검기가 0건인 경우 `FAILED / NO_RESULTS`(CLI 종료 코드 `1`)로 집계 (멀티 뷰포트에서 다른 점검기가 정상 실행되는 경우는 `COMPLETED` 유지)
+- **`beforeAudit` 해시 변경 시 원본 HTML(`rawHtml`) 유지**: 메인 프레임의 실제 HTTP 문서 네비게이션 응답 여부를 기준으로 판단해, 훅 안에서 `#dialog` 등 해시만 변경해도 최초 서버 응답 원문을 `vnu`에 유지 전달하고 실제 문서 이동 시에는 새 문서 원문을 전달
+- **WCAG 2.5.8 간격 예외 기하 판정 보완**: 중심 거리(`24px`)만 비교하던 근사식을 보완해, 소형 타겟 중심의 지름 `24px`(반지름 `12px`) 원이 인접 타겟의 실제 바운딩 박스와 교차하는 경우(`edgeDist < 12px`) 및 인접 소형 타겟 원과 교차하는 경우(`centerDist < 24px`)를 모두 정확히 판정
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
@@ -37,5 +46,6 @@
 - **표준 결과 스키마(`1.0.0`) & 리포터 3종**: JSON, Markdown, 오프라인 단일 HTML 리포트
 - **안전 및 CI 확장**: 인증(`none` / `storageState` / `custom`) 이후 활성화되는 Read-Only Guard, `--expand-tabs`, `--baseline` 신규 결함 CI 게이트, `sitemap.xml` 로더, 커스텀 `plugins`, MIT 라이선스 및 GitHub Actions CI(Node 20/22/24)
 
+[0.2.1]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.2.1
 [0.2.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.1.0
