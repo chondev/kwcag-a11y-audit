@@ -337,6 +337,10 @@ npm run test:integration
 npm test
 ```
 
+## 변경 이력
+
+버전별 주요 변경 사항은 [CHANGELOG.md](./CHANGELOG.md)를 참고하세요.
+
 ## 라이선스
 
 MIT
