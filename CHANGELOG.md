@@ -2,7 +2,7 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-22
 
 ### Fixed
 - HTML 리포트의 접근성 결함 수정: 가로 스크롤 표·예시 코드의 키보드 스크롤 지원, 이슈 선택 체크박스와 URL 링크를 24×24px 이상으로 확대, AI 프롬프트 복사 버튼의 접근성 이름을 보이는 글자와 일치
@@ -81,6 +81,7 @@
 - **표준 결과 스키마(`1.0.0`) & 리포터 3종**: JSON, Markdown, 오프라인 단일 HTML 리포트
 - **안전 및 CI 확장**: 인증(`none` / `storageState` / `custom`) 이후 활성화되는 Read-Only Guard, `--expand-tabs`, `--baseline` 신규 결함 CI 게이트, `sitemap.xml` 로더, 커스텀 `plugins`, MIT 라이선스 및 GitHub Actions CI(Node 20/22/24)
 
+[0.3.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.3.0
 [0.2.1]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.2.1
 [0.2.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.1.0
