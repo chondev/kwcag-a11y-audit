@@ -2,6 +2,12 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
+## [Unreleased]
+
+### Added
+- `kwcag-audit install-browser`: 이 도구가 쓰는 Playwright 버전에 맞는 Chromium 설치. `npx`로 바로 실행할 때 다른 버전의 브라우저가 설치되는 문제 방지
+- npm 설치·업데이트 안내와 패키지의 저장소·문의 주소
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

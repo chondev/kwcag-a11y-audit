@@ -2,7 +2,8 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseCliArgs } = require('../../bin/kwcag-audit');
+const { spawnSync } = require('node:child_process');
+const { parseCliArgs, getBrowserInstallCommand } = require('../../bin/kwcag-audit');
 
 describe('CLI argument parser', () => {
   it('parses single-URL invocation with mobile and options', () => {
@@ -54,5 +55,16 @@ describe('CLI argument parser', () => {
     assert.equal(parsed.json, true);
 
     assert.throws(() => parseCliArgs(['discover', 'https://example.com', '--depth=0']), /Invalid --depth/);
+  });
+
+  it('installs the browser with the Playwright version this package uses', () => {
+    assert.equal(parseCliArgs(['install-browser']).command, 'install-browser');
+    assert.throws(() => parseCliArgs(['install-browser', 'firefox']));
+
+    const [command, args] = getBrowserInstallCommand();
+    assert.deepEqual(args.slice(1), ['install', 'chromium']);
+    const { status, stdout } = spawnSync(command, [args[0], '--version'], { encoding: 'utf8' });
+    assert.equal(status, 0);
+    assert.ok(stdout.includes(require('playwright/package.json').version), stdout);
   });
 });

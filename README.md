@@ -35,15 +35,31 @@ Playwright(Chromium) 위에서 페이지를 1회 로드한 뒤 여러 접근성 
 ## 요구 환경
 
 - **Node.js 20+**
-- **Playwright Chromium** (`npx playwright install chromium`)
+- **Playwright Chromium** (`npx kwcag-a11y-audit install-browser`로 설치)
 - *(선택)* **Java 17+** (`markup` auditor의 `vnu-jar` 실행 시 필요 — 미설치 환경에서는 `markup`만 자동으로 `skipped` 처리되고 나머지 점검은 정상 실행됩니다)
 
 ## 설치
 
+프로젝트에 설치해 쓰는 방법을 권장합니다.
+
 ```bash
-npm install
-npx playwright install chromium
+npm install -D kwcag-a11y-audit
+npx kwcag-audit install-browser   # 처음 한 번, 그리고 업데이트 후 브라우저가 없다는 안내가 나올 때
+npx kwcag-audit https://example.com
 ```
+
+설치하지 않고 바로 실행할 수도 있습니다. 이때는 명령 이름으로 패키지 이름인 `kwcag-a11y-audit`을 사용합니다.
+
+```bash
+npx kwcag-a11y-audit@latest install-browser
+npx kwcag-a11y-audit@latest https://example.com
+```
+
+- **업데이트**: `npm install -D kwcag-a11y-audit@latest`. 변경 내용은 [CHANGELOG.md](./CHANGELOG.md)에서 확인하세요.
+- **`0.x` 버전**: 아직 설정 형식과 판정 기준이 바뀔 수 있습니다. CI에서는 `@latest` 대신 버전을 고정하고, 브라우저는 `npx playwright install --with-deps chromium`으로 설치하면 Linux 시스템 라이브러리까지 함께 준비됩니다.
+- **`vnu-jar` 설치 스크립트 경고**: 최신 npm에서 나올 수 있으며, Java 17+가 설치되어 있으면 무시해도 됩니다.
+
+저장소를 받아 개발할 때는 `npm install` 후 `node bin/kwcag-audit.js install-browser`를 실행합니다.
 
 ## 빠른 시작
 
@@ -268,6 +284,7 @@ Usage:
   kwcag-audit --config <path> [options]
   kwcag-audit discover <url> [discover-options]
   kwcag-audit ui [ui-options]
+  kwcag-audit install-browser
 
 Options:
   -c, --config <path>          설정 파일 경로 (.js | .json)

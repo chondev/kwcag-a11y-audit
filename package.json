@@ -33,6 +33,14 @@
     "axe-core"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chondev/kwcag-a11y-audit.git"
+  },
+  "homepage": "https://github.com/chondev/kwcag-a11y-audit#readme",
+  "bugs": {
+    "url": "https://github.com/chondev/kwcag-a11y-audit/issues"
+  },
   "dependencies": {
     "@axe-core/playwright": "^4.14.0",
     "axe-core": "^4.14.1",

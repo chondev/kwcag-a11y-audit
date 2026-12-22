@@ -289,7 +289,7 @@ async function launchBrowserSession({ viewportConfig = {}, auth = {}, headless =
     const message = error instanceof Error ? error.message : String(error);
     if (/Executable doesn't exist/i.test(message)) {
       throw new Error(
-        `Playwright Chromium browser is not installed. Run "npx playwright install chromium". (${message})`
+        `Playwright Chromium browser is not installed. Run "npx kwcag-a11y-audit install-browser". (${message})`
       );
     }
     throw error;

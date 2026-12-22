@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const path = require('node:path');
 const { parseArgs } = require('node:util');
 const pkg = require('../package.json');
 const { loadConfig } = require('../src/config/load-config');
@@ -23,6 +24,7 @@ Usage:
   kwcag-audit --config <path> [options]
   kwcag-audit discover <url> [discover-options]
   kwcag-audit ui [ui-options]
+  kwcag-audit install-browser
 
 Options:
   -c, --config <path>          Path to a11y.config.(js|json)
@@ -174,6 +176,13 @@ function parseUiArgs(argv = []) {
   };
 }
 
+/** Uses the bundled Playwright, because another Playwright version installs a browser this one cannot find. */
+function getBrowserInstallCommand() {
+  const packagePath = require.resolve('playwright/package.json');
+  const cli = path.join(path.dirname(packagePath), require(packagePath).bin.playwright);
+  return [process.execPath, [cli, 'install', 'chromium']];
+}
+
 function openInBrowser(url) {
   try {
     if (process.platform === 'win32') {
@@ -192,6 +201,14 @@ function parseCliArgs(argv = process.argv.slice(2)) {
   }
   if (argv[0] === 'ui') {
     return parseUiArgs(argv.slice(1));
+  }
+
+  if (argv[0] === 'install-browser') {
+    const { values } = parseArgs({
+      args: argv.slice(1),
+      options: { help: { type: 'boolean', short: 'h', default: false } },
+    });
+    return { command: 'install-browser', help: values.help };
   }
 
   const { values, positionals } = parseArgs({
@@ -296,6 +313,13 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
   if (parsed.version) {
     io.stdout.write(`${pkg.version}\n`);
     return 0;
+  }
+
+  if (parsed.command === 'install-browser') {
+    const [command, args] = getBrowserInstallCommand();
+    const { status, error } = spawnSync(command, args, { stdio: 'inherit' });
+    if (error) io.stderr.write(`Browser install error: ${error.message}\n`);
+    return status === 0 ? 0 : 2;
   }
 
   if (parsed.command === 'discover') {
@@ -451,6 +475,7 @@ module.exports = {
   parseCliArgs,
   parseDiscoverArgs,
   parseUiArgs,
+  getBrowserInstallCommand,
   runCli,
 };
 
