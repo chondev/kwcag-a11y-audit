@@ -25,6 +25,8 @@ const RULE_META = Object.freeze({
   'select-onchange-jump': { kwcag: ['26-3'], wcag: ['3.2.2'] },
   'vague-split-input-label': { kwcag: ['29-1'], wcag: ['3.3.2'] },
   'duplicate-row-input-label': { kwcag: ['29-1'], wcag: ['3.3.2'] },
+  'alt-meaningless': { kwcag: ['1-1'], wcag: ['1.1.1'] },
+  'alt-redundant-word': { kwcag: ['1-1'], wcag: ['1.1.1'] },
   'alt-quality-suspect': { kwcag: ['1-1'], wcag: ['1.1.1'] },
   'alt-duplicate-link-text': { kwcag: ['1-1'], wcag: ['1.1.1'] },
   'sensory-instruction': { kwcag: ['5-1'], wcag: ['1.3.3'] },
@@ -38,6 +40,11 @@ const DEFAULT_GENERIC_LINK_NAMES = [
 ];
 
 const DEFAULT_STATE_CONTAINER_HINTS = ['tab', 'step', 'process', 'progress', 'filter', 'category', 'sort'];
+
+// Raw failures that are certification findings rather than WCAG failures.
+function isCertificationOnly(raw) {
+  return raw.ruleId === 'alt-redundant-word' || (raw.ruleId === 'table-th-no-scope' && !raw.complexTable);
+}
 
 function collectKwcagDomInPage(opts = {}) {
   const issues = [];
@@ -546,16 +553,86 @@ function collectKwcagDomInPage(opts = {}) {
     });
 
   // 5. Alt quality & sensory instructions (1-1, 5-1)
-  const BAD_ALT_RE = /(?:\b(?:logo\s+image|image|picture|photo)\b|\.(?:jpg|jpeg|png|gif|svg|webp)\b)/i;
+  const IMAGE_FILE_RE = /\.(?:jpe?g|png|gif|svg|webp|bmp)(?![a-z0-9])/i;
+  const ALT_GUIDE_RE = /(?:아래|하단|상세|자세한)[^.]{0,20}(?:참고|참조)/;
+  // Only a word that ends the alt text names the image type; elsewhere it is usually content.
+  // "subject" finds pages or captions that are about that very thing, where the word must stay.
+  const ALT_TYPE_WORDS = [
+    { re: /(?:이미지|(?<![a-z])(?:images?|img))$/i, subject: /이미지|image/i, strong: true },
+    { re: /(?:버튼|(?<![a-z])(?:button|btn))$/i, subject: /버튼|button/i, strong: true },
+    { re: /(?:로고|(?<![a-z])logo)$/i, subject: /로고|logo|심[벌볼]|(?<![a-z])[cb]i(?![a-z])/i, strong: true },
+    { re: /(?:아이콘|(?<![a-z])icon)$/i, subject: /아이콘|icon/i, strong: true },
+    { re: /(?:[섬썸]네일|(?<![a-z])thumbnail)$/i, subject: /[섬썸]네일|thumbnail/i, strong: true },
+    { re: /(?:사진들?|(?<![a-z])(?:photo|picture))$/i, subject: /사진|포토|photo|picture/i },
+    { re: /그림$/, subject: /그림/ },
+    { re: /(?:배너|(?<![a-z])banner)$/i, subject: /배너|banner/i },
+    { re: /(?<![A-Za-z])[CB]I$/, subject: /로고|logo|심[벌볼]|(?<![a-z])[cb]i(?![a-z])/i },
+  ];
+  const ALT_COMPOUND_RE = /(?:(?:브랜드|기업|국가|도시|위성|의료|현미경|초음파|CT|MRI|brand|satellite)\s*(?:이미지|images?)|(?:라디오|푸시|radio|push)\s*(?:버튼|button)|(?:앱|패션|app|fashion)\s*(?:아이콘|icon)|청사진|밑그림|power\s*bi)$/i;
+
+  function trimAltTail(text) {
+    let prev;
+    let out = text;
+    do {
+      prev = out;
+      out = out
+        .replace(/\s*[([][^()[\]]*[)\]]$/, '')
+        .replace(/\s*새\s*창(?:\s*열림)?$/, '')
+        .replace(/[\s\d_.,!~/#:-]+$/, '')
+        .replace(/\s*입니다$/, '');
+    } while (out !== prev);
+    return out;
+  }
+
+  function checkAltWording(img, alt) {
+    const quoted = `("${alt.slice(0, 50)}")`;
+    if (/^\S+$/.test(alt) && IMAGE_FILE_RE.test(alt.slice(-5))) {
+      pushIssue('fail', 'content', 'alt-meaningless', `alt에 이미지 내용 대신 파일명이 들어 있습니다${quoted}.`, img);
+      return;
+    }
+    if (IMAGE_FILE_RE.test(alt) || ALT_GUIDE_RE.test(alt)) {
+      pushIssue('review', 'content', 'alt-quality-suspect', `alt에 파일명이나 "아래 참고" 같은 안내 문구가 있습니다${quoted}. 이미지에 적힌 글자가 아니라면 빼세요.`, img);
+      return;
+    }
+
+    const core = trimAltTail(alt.replace(/^[([]([^()[\]]*)[)\]]$/, '$1'));
+    const type = ALT_TYPE_WORDS.find(({ re }) => re.test(core));
+    if (!type || ALT_COMPOUND_RE.test(core)) return;
+
+    const context = [
+      document.title,
+      ...Array.from(document.querySelectorAll('h1'), (h) => h.textContent),
+      img.closest('figure')?.querySelector('figcaption')?.textContent,
+      img.closest('section, article')?.querySelector('h2, h3, h4, h5, h6')?.textContent,
+    ].join(' ');
+    if (type.subject.test(context)) return;
+
+    let rest = core;
+    for (let hit = type; hit; hit = ALT_TYPE_WORDS.find(({ re }) => re.test(rest))) {
+      rest = trimAltTail(rest.replace(hit.re, ''));
+    }
+    const word = core.match(type.re)[0];
+    if (!rest) {
+      // In a link or button the word can be the name of the destination, e.g. a "사진" menu.
+      const mayBeName = img.closest('a[href], button, [role="button"]') !== null || /^[CB]I$/.test(core);
+      if (mayBeName) {
+        pushIssue('review', 'content', 'alt-quality-suspect', `alt가 "${word}"처럼 종류만 나타냅니다${quoted}. 링크·버튼의 목적을 알 수 있는지 확인하세요.`, img);
+      } else {
+        pushIssue('fail', 'content', 'alt-meaningless', `alt가 종류만 나타내고 이미지 내용을 설명하지 않습니다${quoted}.`, img);
+      }
+    } else if (type.strong) {
+      pushIssue('fail', 'content', 'alt-redundant-word', `alt 끝에 불필요한 단어 "${word}"가 있습니다${quoted}. 이미지에 실제로 적힌 글자가 아니라면 빼세요.`, img);
+    } else {
+      pushIssue('review', 'content', 'alt-quality-suspect', `alt 끝의 "${word}"가 꼭 필요한지 확인하세요${quoted}.`, img);
+    }
+  }
   const SENSORY_RE = /(빨간\s*색|파란\s*색|초록\s*색|붉은\s*색|오른쪽\s*버튼|왼쪽\s*버튼|상단\s*박스|위\s*박스|아래\s*그림)/;
 
   const invImagesMap = new Map();
   document.querySelectorAll('img').forEach((img) => {
     if (!isVisuallyRendered(img) || isHiddenFromAT(img) || isIgnored(img)) return;
     const alt = norm(img.getAttribute('alt'));
-    if (alt && BAD_ALT_RE.test(alt)) {
-      pushIssue('review', 'content', 'alt-quality-suspect', `alt에 파일명·군더더기 표현이 포함되어 있습니다("${alt.slice(0, 50)}").`, img);
-    }
+    if (alt) checkAltWording(img, alt);
     const parentLink = img.closest('a[href]');
     if (parentLink && alt) {
       let siblingText = '';
@@ -592,6 +669,12 @@ function collectKwcagDomInPage(opts = {}) {
         }
       }
     }
+  });
+
+  document.querySelectorAll('input[type="image"]').forEach((input) => {
+    if (!isVisuallyRendered(input) || isHiddenFromAT(input) || isIgnored(input)) return;
+    const alt = norm(input.getAttribute('alt'));
+    if (alt) checkAltWording(input, alt);
   });
 
   const mainRoot = document.querySelector('main, [role="main"]') || document.body;
@@ -660,7 +743,7 @@ function collectKwcagDomInPage(opts = {}) {
 
 function toStandardIssues(rawIssues, { viewport = 'desktop', url = null, standard = 'kwcag22' } = {}) {
   return rawIssues.map((raw) => {
-    const needsReviewOnly = raw.ruleId === 'table-th-no-scope' && !raw.complexTable && isWcagOnlyStandard(standard);
+    const needsReviewOnly = isWcagOnlyStandard(standard) && isCertificationOnly(raw);
     const meta = RULE_META[raw.ruleId] || { kwcag: [], wcag: [] };
     return {
       auditor: 'kwcag-dom',

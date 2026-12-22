@@ -121,7 +121,7 @@ CLI 옵션, `a11y.config.js`, 로컬 웹 UI 모두 동일한 규격 수준과 �
 | `wcag22aa` | WCAG 2.2 AA 확장 | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` |
 | `strict` | 엄격 (WCAG 2.2 AA + Best Practice) | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, `best-practice` |
 
-> `wcag21a`·`wcag22aa`에서는 국내 품질인증 관점의 헤딩 구조(`no-h1`, `multiple-h1`, `heading-level-skip`, `before-first-h1`)와 단순 표의 `scope` 누락(`table-th-no-scope`)을 결함이 아닌 수동 확인(`review`)으로 보고합니다. `strict`의 axe Best Practice 규칙도 `review`입니다.
+> `wcag21a`·`wcag22aa`에서는 국내 품질인증 관점의 헤딩 구조(`no-h1`, `multiple-h1`, `heading-level-skip`, `before-first-h1`)와 단순 표의 `scope` 누락(`table-th-no-scope`), alt 끝의 불필요한 단어(`alt-redundant-word`)를 결함이 아닌 수동 확인(`review`)으로 보고합니다. `strict`의 axe Best Practice 규칙도 `review`입니다.
 
 #### 점검 강도 프리셋 (`--profile` / `config.profile`)
 

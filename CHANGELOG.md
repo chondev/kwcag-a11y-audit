@@ -25,6 +25,10 @@
 - 수동 확인용 미디어·첨부·이미지 목록을 JSON 리포트(`auditorMeta['kwcag-dom'].inventory`)에 포함
 
 ### Added
+- **이미지 alt의 불필요한 단어 점검** (`img`, `input[type="image"]`). 이미지 속 글자는 판독하지 않으므로 결과는 이미지를 보면서 확인해야 함
+  - `alt-meaningless`(결함): 파일명이나 `이미지`·`로고`처럼 종류만 적은 alt
+  - `alt-redundant-word`(`kwcag22`·`strict`는 결함, `wcag21a`·`wcag22aa`는 수동 확인): `이미지`·`버튼`·`로고`·`아이콘`·`섬네일` 및 같은 뜻의 영문으로 끝나는 alt
+  - `alt-quality-suspect`(수동 확인): `사진`·`그림`·`배너`·`CI`·`BI`로 끝나거나 안내 문구가 있는 alt. 단어가 중간에 있는 경우는 더 이상 보고하지 않음
 - HTML 리포트의 이슈 상세 탐색에 `visually-hidden` 클래스 공통 예시(CSS·사용 예, 코드 복사)를 추가. 해당 클래스를 쓰는 해결 가이드가 있을 때만 접힌 상태로 한 번 표시
 
 ### Changed

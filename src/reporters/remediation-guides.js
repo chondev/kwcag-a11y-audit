@@ -538,10 +538,22 @@ const RULE_BUILDERS = {
     after: '<input type="text" title="조회 시작일"> ~ <input type="text" title="조회 종료일">',
     note: '시작/종료, 최소/최대처럼 각 입력칸의 목적이 구별되어야 합니다.',
   }),
-  'alt-quality-suspect': () => ({
-    summary: '이미지 alt에 파일명(.jpg/.png)이나 "image/photo" 같은 군더더기 표현을 제거하고 실제 전달 의미를 작성하세요.',
+  'alt-meaningless': () => ({
+    summary: '파일명이나 "이미지", "로고" 같은 종류 대신 이미지가 전달하는 내용을 alt에 작성하세요.',
     before: '<img src="/img/notice_01.jpg" alt="notice_01.jpg">',
-    after: '<img src="/img/notice_01.jpg" alt="2026년도 시험 일정 안내 배너">',
+    after: '<img src="/img/notice_01.jpg" alt="2026년도 시험 일정 안내">',
+    note: '장식용 이미지는 alt=""로 비워 두는 것이 올바릅니다.',
+  }),
+  'alt-redundant-word': () => ({
+    summary: '스크린리더가 이미지·버튼임을 이미 알려 주므로 alt 끝의 "이미지, 버튼, 로고, 아이콘, 섬네일" 등을 빼고 대상 이름만 남기세요.',
+    before: '<img src="/img/logo.png" alt="한빛도서관 로고 이미지">',
+    after: '<img src="/img/logo.png" alt="한빛도서관">',
+    note: '이미지에 실제로 적힌 글자이거나 그 단어가 내용 자체라면 그대로 두세요. 일괄 치환하지 말고 이미지를 보면서 고치세요.',
+  }),
+  'alt-quality-suspect': () => ({
+    summary: 'alt에 "사진, 그림, 배너" 같은 종류나 "아래 설명 참고" 같은 안내 문구가 꼭 필요한지 확인하고, 필요 없으면 빼세요.',
+    before: '<img src="/img/director.jpg" alt="홍길동 관장 사진">',
+    after: '<img src="/img/director.jpg" alt="홍길동 관장">',
     note: '장식용 이미지는 alt=""로 비워 두는 것이 올바릅니다.',
   }),
   'alt-duplicate-link-text': () => ({
