@@ -254,9 +254,6 @@ function validateConfig(config) {
   if (!VALID_AUTH_TYPES.has(config.auth.type)) {
     throw new Error(`Invalid auth.type: "${config.auth.type}". Allowed: none, storageState, custom`);
   }
-  if (!Number.isInteger(config.options.concurrency) || config.options.concurrency < 1) {
-    throw new Error('options.concurrency must be a positive integer.');
-  }
   if (typeof config.options.timeoutMs !== 'number' || config.options.timeoutMs <= 0) {
     throw new Error('options.timeoutMs must be a positive number.');
   }

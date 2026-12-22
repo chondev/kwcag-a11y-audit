@@ -34,6 +34,9 @@
 ### Changed
 - 해결 가이드 예시 코드와 HTML 리포트·웹 UI의 시각적 숨김 클래스명을 `sr-only`에서 `visually-hidden`으로 통일 (점검 대상 페이지의 `sr-only`·`blind` 인식은 유지)
 
+### Removed
+- 설정해도 동작에 영향이 없던 `options.concurrency`와 `rules.externalUrlPatterns` 옵션 제거 (기존 설정 파일에 남아 있어도 무시됨)
+
 ## [0.2.1] - 2026-12-18
 
 ### Fixed

@@ -90,7 +90,6 @@ const DEFAULT_OPTIONS = Object.freeze({
   failOn: 'defect',
   failOnNewOnly: true,
   baseline: null,
-  concurrency: 1,
   timeoutMs: 30000,
   networkIdleTimeoutMs: 15000,
   readOnlyGuard: 'strict',
@@ -115,7 +114,6 @@ const DEFAULT_RULES = Object.freeze({
   skipNavWidths: [1440, 1280, 768, 390],
   maxTabs: 60,
   popupTriggers: [],
-  externalUrlPatterns: [],
   externalTargetRules: [],
   // Match "edit" only as a word (/edit, boardEdit.do), not inside words such as "credit" or "editorial".
   modifyUrlPatterns: [/modify/i, /(?:^|[^A-Za-z])[Ee]dit(?![a-z])/, /[a-z0-9]Edit(?![a-z])/, /(?:^|[^A-Za-z])EDIT(?![A-Za-z])/],
@@ -152,7 +150,6 @@ function createDefaultConfig() {
       ...DEFAULT_RULES,
       skipNavWidths: [...DEFAULT_RULES.skipNavWidths],
       popupTriggers: [...DEFAULT_RULES.popupTriggers],
-      externalUrlPatterns: [...DEFAULT_RULES.externalUrlPatterns],
       externalTargetRules: [...DEFAULT_RULES.externalTargetRules],
       modifyUrlPatterns: [...DEFAULT_RULES.modifyUrlPatterns],
       ignoreQueryParams: [...DEFAULT_RULES.ignoreQueryParams],
