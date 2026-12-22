@@ -121,6 +121,8 @@ CLI 옵션, `a11y.config.js`, 로컬 웹 UI 모두 동일한 규격 수준과 �
 | `wcag22aa` | WCAG 2.2 AA 확장 | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` |
 | `strict` | 엄격 (WCAG 2.2 AA + Best Practice) | `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, `best-practice` |
 
+> `wcag21a`·`wcag22aa`에서는 국내 품질인증 관점의 헤딩 구조(`no-h1`, `multiple-h1`, `heading-level-skip`, `before-first-h1`)와 단순 표의 `scope` 누락(`table-th-no-scope`)을 결함이 아닌 수동 확인(`review`)으로 보고합니다. `strict`의 axe Best Practice 규칙도 `review`입니다.
+
 #### 점검 강도 프리셋 (`--profile` / `config.profile`)
 
 | 값 | 설명 | 활성 Auditor 및 옵션 |
@@ -189,12 +191,12 @@ main();
 ### 인증 전략 (`auth`)
 
 - `type: 'none'`: 비로그인 점검 (기본값)
-- `type: 'storageState'`: Playwright `storageStatePath` JSON 주입 (`.auth/` 등 `.gitignore` 경로 권장)
+- `type: 'storageState'`: Playwright `storageStatePath` JSON 주입 (`.auth/` 등 `.gitignore` 경로 권장). `phase: 'pre-login'` URL은 항상 먼저, 로그인 정보 없이 점검
 - `type: 'custom'`: `async login(page, context)` 콜백 실행 (인증 완료 후 Read-Only Guard 활성화). `isLoggedOut(url, html)`로 세션 만료 리다이렉트 감지 가능
 
 ### Read-Only Guard (`options.readOnlyGuard`)
 
-- `'strict'` (기본값): 인증 완료 후 비허용 `POST`/`PUT`/`DELETE`/`PATCH` 요청 차단 + 동적 점검(`keyboard-focus`, `expandTabs`) 중 폼 제출 차단 (`options.allowPostUrlPatterns`로 조회용 POST 예외 허용 가능)
+- `'strict'` (기본값): 인증 완료 후 비허용 `POST`/`PUT`/`DELETE`/`PATCH` 요청 차단(페이지가 연 새 창·새 탭 포함) + 동적 점검(`keyboard-focus`, `expandTabs`) 중 폼 제출 차단 (`options.allowPostUrlPatterns`로 조회용 POST 예외 허용 가능)
 - `'navigation-only'`: 네비게이션 요청의 상태 변경 메서드만 차단
 - `'off'`: 네트워크/폼 차단 비활성화
 
@@ -314,7 +316,7 @@ module.exports = {
         ? []
         : [{
           ruleId: 'missing-html-lang',
-          kwcag: ['24-1'],
+          kwcag: ['25-1'],
           wcag: ['3.1.1'],
           severity: 'defect',
           viewport,

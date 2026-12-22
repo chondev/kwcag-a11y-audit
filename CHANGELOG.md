@@ -2,6 +2,34 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
+## [Unreleased]
+
+### Fixed
+- HTML 리포트의 접근성 결함 수정: 가로 스크롤 표·예시 코드의 키보드 스크롤 지원, 이슈 선택 체크박스와 URL 링크를 24×24px 이상으로 확대, AI 프롬프트 복사 버튼의 접근성 이름을 보이는 글자와 일치
+- **검사하지 못한 항목을 정상으로 집계하던 문제 수정**:
+  - 다른 점검기가 건너뛰어져 페이지가 `PARTIAL`이어도 페이지 간 `<title>` 중복 검사에 포함
+  - `rules.ajaxContainers` 영역이 채워지지 않은 경우와 `--expand-tabs` 재점검이 실패한 경우를 `PARTIAL`(종료 코드 `1`)로 집계
+  - 명도 대비를 측정하지 못한 요소와 사유를 `contrast-unmeasured`로, `vnu` 검사 중단을 `markup-check-truncated`(수동 확인)로 보고
+  - 해시 라우트(`#/a` → `#/b`) 이동 시에도 서버 응답 원문으로 마크업을 검사하고 HTTP 상태를 유지
+- **Read-Only Guard 적용 범위 확대**: 점검 대상 페이지가 연 새 창·새 탭의 쓰기 요청도 차단
+- **로그인 전 화면 점검**: `pre-login` URL을 항상 먼저, `storageState` 없이 점검하고 로그아웃 감지에서 제외
+- **KWCAG 매핑**: 기본 언어 표시(WCAG 3.1.1)를 `25-1`로 정정
+- **Baseline**: 마크업 결함을 줄 번호 대신 코드 조각으로 비교해, 줄 이동만으로 신규 결함이 되지 않도록 수정
+- **확정 결함(`defect`) 판정 기준 조정** (이전 리포트와 결함 건수가 달라질 수 있음):
+  - 오탐 제거: 날짜와 무관한 `readonly` 칸(`id="width"` 등), `credit`·`editorial`이 포함된 URL의 수정 화면 오인, `::before`/`::after` 초점 표시, 라벨에 초점 표시가 있는 투명 파일 입력
+  - 항상 수동 확인(`review`): `readonly-date-input`, `slider-aria-live`, `dialog-esc-not-closed`, `state-active-missing`, axe 모범 사례(`best-practice`) 규칙
+  - 조건부 수동 확인: 모달이 아닌 팝업의 `dialog-focus-escaped`, 내부에 링크·버튼이 있는 `noninteractive-onclick`, `aria-label` 등으로 이름을 제공한 표의 `table-missing-caption`
+  - `wcag21a`·`wcag22aa`에서는 `no-h1`, `multiple-h1`, `heading-level-skip`, `before-first-h1`과 단순 표의 `table-th-no-scope`를 `review`로 보고 (`kwcag22`·`strict`는 `defect` 유지)
+- **반복 모호 링크(`duplicate-ambiguous-link`)**: 주변 문맥으로 목적을 알 수 있으면 허용되므로 확정 결함에서 수동 확인(`review`)으로 변경
+- `--profile=thorough --checks=...` 사용 시 지정하지 않은 `contrast`가 추가되던 문제 수정
+- 수동 확인용 미디어·첨부·이미지 목록을 JSON 리포트(`auditorMeta['kwcag-dom'].inventory`)에 포함
+
+### Added
+- HTML 리포트의 이슈 상세 탐색에 `visually-hidden` 클래스 공통 예시(CSS·사용 예, 코드 복사)를 추가. 해당 클래스를 쓰는 해결 가이드가 있을 때만 접힌 상태로 한 번 표시
+
+### Changed
+- 해결 가이드 예시 코드와 HTML 리포트·웹 UI의 시각적 숨김 클래스명을 `sr-only`에서 `visually-hidden`으로 통일 (점검 대상 페이지의 `sr-only`·`blind` 인식은 유지)
+
 ## [0.2.1] - 2026-12-18
 
 ### Fixed

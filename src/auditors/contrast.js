@@ -5,6 +5,19 @@ const DEFAULT_NORMAL_MIN = 4.5;
 const DEFAULT_LARGE_MIN = 3.0;
 const STYLE_TAG_ID = 'kwcag-contrast-freeze-style';
 
+// severity "info": nothing visible to measure; "review": text may exist but was not measured.
+const UNMEASURED_REASONS = Object.freeze({
+  'nested-or-iframe-selector': { severity: 'review', label: 'iframe 또는 중첩 선택자' },
+  'invalid-selector': { severity: 'review', label: '선택자 오류' },
+  'element-not-found': { severity: 'review', label: '측정 시점에 요소 없음' },
+  'unparseable-form-color': { severity: 'review', label: '폼 글자색 해석 불가' },
+  'form-control-skipped': { severity: 'review', label: '설정에 따라 폼 컨트롤 측정 제외' },
+  'hidden-form-control': { severity: 'info', label: '화면에 표시되지 않는 폼 컨트롤' },
+  'tiny-form-control': { severity: 'info', label: '측정 가능한 폼 영역 없음' },
+  'empty-form-control': { severity: 'info', label: '표시 텍스트가 없는 폼 컨트롤' },
+  'no-measurable-text': { severity: 'info', label: '측정 가능한 텍스트 없음' },
+});
+
 function rgbToHex(rgb) {
   if (!Array.isArray(rgb) || rgb.length < 3) return null;
   return `#${rgb.slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
@@ -357,8 +370,29 @@ async function measureSelectors(page, selectors, opts = {}) {
 
 function toStandardIssues(rows, { viewport = 'desktop', url = null, overlay = null } = {}) {
   const issues = [];
+  const pushUnmeasured = (row, severity, label, evidence) => {
+    issues.push({
+      auditor: 'contrast',
+      ruleId: 'contrast-unmeasured',
+      kwcag: ['8-1'],
+      wcag: ['1.4.3'],
+      severity,
+      viewport,
+      url,
+      selector: typeof row.selector === 'string' ? row.selector : JSON.stringify(row.selector),
+      message: `명도 대비를 측정하지 못했습니다(${label})${evidence.text ? `: "${evidence.text.slice(0, 40)}"` : '.'}`,
+      evidence,
+    });
+  };
 
   for (const row of rows) {
+    if (row.reason) {
+      const { severity, label } = UNMEASURED_REASONS[row.reason] || { severity: 'review', label: row.reason };
+      pushUnmeasured(row, severity, label, { reason: row.reason });
+    }
+    for (const text of row.unsupported || []) {
+      pushUnmeasured(row, 'review', '글자색 해석 불가', { reason: 'unsupported-text-color', text });
+    }
     for (const textRec of row.texts || []) {
       if (textRec.result === 'measured-above') continue;
 

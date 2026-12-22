@@ -14,22 +14,46 @@ const { loadBaselineFile, compareWithBaseline } = require('./baseline');
 const { resolveAuditors, listAuditors, supportsViewport } = require('../auditors');
 const pkg = require('../../package.json');
 
-async function navigateToUrl(page, url, options) {
+function stripHash(url) {
+  return String(url || '').split('#')[0];
+}
+
+function rememberDocument(documentCache, response, rawHtml) {
+  if (!documentCache || !response) return;
+  documentCache.url = stripHash(response.url());
+  documentCache.response = response;
+  documentCache.rawHtml = rawHtml;
+}
+
+async function navigateToUrl(page, url, options, documentCache = null) {
   const timeoutMs = options.timeoutMs || 30000;
   const networkIdleTimeoutMs = options.networkIdleTimeoutMs || 15000;
 
-  const response = await page.goto(url, {
-    waitUntil: 'domcontentloaded',
-    timeout: timeoutMs,
-  });
-
+  const gotoOptions = { waitUntil: 'domcontentloaded', timeout: timeoutMs };
+  let response = await page.goto(url, gotoOptions);
   let rawHtml = null;
-  if (response) {
+  let reusedDocument = false;
+
+  // Hash-only navigation keeps the current document and yields no response.
+  // Reuse that document's original source so SPA state survives; reload if it is unknown.
+  if (!response && /^https?:/i.test(url)) {
+    if (documentCache?.response && documentCache.rawHtml !== null && documentCache.url === stripHash(url)) {
+      response = documentCache.response;
+      rawHtml = documentCache.rawHtml;
+      reusedDocument = true;
+    } else {
+      await page.goto('about:blank');
+      response = await page.goto(url, gotoOptions);
+    }
+  }
+
+  if (response && !reusedDocument) {
     try {
       rawHtml = await response.text();
     } catch (_) {
       rawHtml = null;
     }
+    rememberDocument(documentCache, response, rawHtml);
   }
 
   let networkIdleTimedOut = false;
@@ -133,6 +157,7 @@ async function auditPage({
         issueCount: auditorIssues.length,
         elapsedMs: Date.now() - auditorStarted,
         ...(result?.meta || {}),
+        ...(result?.incomplete?.length > 0 ? { incomplete: [...result.incomplete] } : {}),
       };
     } catch (error) {
       if (isBrowserCrashedError(error)) {
@@ -155,15 +180,18 @@ async function auditPage({
   }
 
   if (config?.options?.expandTabs && !page.isClosed()) {
-    const tabIssuesAdded = await expandTabsAndMerge({
+    const tabResult = await expandTabsAndMerge({
       page,
       url,
       viewport,
       config,
-      auditors,
+      auditors: auditors.filter((a) => auditorMeta[a.id]?.status === 'ok'),
       issues,
     });
-    auditorMeta._expandTabs = { addedIssues: tabIssuesAdded };
+    auditorMeta._expandTabs = { addedIssues: tabResult.added };
+    for (const [id, reasons] of tabResult.failures) {
+      auditorMeta[id].incomplete = [...(auditorMeta[id].incomplete || []), ...reasons];
+    }
   }
 
   const pageResult = createPageResult({
@@ -190,7 +218,16 @@ async function expandTabsAndMerge({ page, url, viewport, config, auditors, issue
     : ['[role="tab"][aria-controls]', '[role="tab"][data-page]'];
   const combinedSelector = tabSelectors.join(', ');
   const recheckAuditors = auditors.filter((a) => a.id === 'kwcag-dom' || a.id === 'axe');
-  if (recheckAuditors.length === 0) return 0;
+  const failures = new Map();
+  if (recheckAuditors.length === 0) return { added: 0, failures };
+
+  const recordFailure = (targets, label, error) => {
+    if (isBrowserCrashedError(error)) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    for (const { id } of targets) {
+      failures.set(id, [...(failures.get(id) || []), `${label}: ${message}`]);
+    }
+  };
 
   const tabs = await page.evaluate((sel) => {
     const out = [];
@@ -205,9 +242,12 @@ async function expandTabsAndMerge({ page, url, viewport, config, auditors, issue
       });
     });
     return out.slice(0, 8);
-  }, combinedSelector).catch(() => []);
+  }, combinedSelector).catch((error) => {
+    recordFailure(recheckAuditors, 'tab discovery', error);
+    return [];
+  });
 
-  if (tabs.length === 0) return 0;
+  if (tabs.length === 0) return { added: 0, failures };
 
   const seenKeys = new Set(issues.map((i) => `${i.auditor}|${i.ruleId}|${i.selector || ''}|${i.message}`));
   let added = 0;
@@ -215,10 +255,15 @@ async function expandTabsAndMerge({ page, url, viewport, config, auditors, issue
   await enableFormSubmitGuard(page);
   try {
     for (const tab of tabs) {
-      await page.evaluate((i) => {
-        const el = document.querySelector(`[data-kwcag-tab-idx="${i}"]`);
-        if (el) el.click();
-      }, tab.idx).catch(() => {});
+      try {
+        await page.evaluate((i) => {
+          const el = document.querySelector(`[data-kwcag-tab-idx="${i}"]`);
+          if (el) el.click();
+        }, tab.idx);
+      } catch (error) {
+        recordFailure(recheckAuditors, `tab "${tab.label}"`, error);
+        continue;
+      }
       await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(200);
 
@@ -232,7 +277,10 @@ async function expandTabsAndMerge({ page, url, viewport, config, auditors, issue
           rawHtml: null,
           config,
           previousResults: {},
-        }).catch(() => null);
+        }).catch((error) => {
+          recordFailure([aud], `tab "${tab.label}"`, error);
+          return null;
+        });
 
         for (const item of res?.issues || []) {
           const key = `${aud.id}|${item.ruleId}|${item.selector || ''}|${item.message}`;
@@ -256,7 +304,7 @@ async function expandTabsAndMerge({ page, url, viewport, config, auditors, issue
     await disableFormSubmitGuard(page);
   }
 
-  return added;
+  return { added, failures };
 }
 
 async function runPreflights(auditors, missingCheckIds, config) {
@@ -312,11 +360,22 @@ async function runViewport({
   let session = null;
   let guard = null;
   let authState = { attempted: false, succeeded: null, error: null };
+  let documentCache = {};
+  let sessionUsesStoredAuth = false;
 
-  const startSession = async () => {
+  // Pre-login pages must be audited before any authentication takes place.
+  const entries = [
+    ...config.urls.filter((entry) => entry.phase === 'pre-login'),
+    ...config.urls.filter((entry) => entry.phase !== 'pre-login'),
+  ];
+  const needsStoredAuth = (phase) => config.auth.type === 'storageState' && phase !== 'pre-login';
+
+  const startSession = async (phase) => {
+    sessionUsesStoredAuth = needsStoredAuth(phase);
+    documentCache = {};
     session = await launchBrowserSession({
       viewportConfig,
-      auth: config.auth,
+      auth: config.auth.type === 'storageState' && !sessionUsesStoredAuth ? { type: 'none' } : config.auth,
       headless: config.options.headless !== false,
     });
   };
@@ -354,14 +413,17 @@ async function runViewport({
   };
 
   try {
-    await startSession();
-
-    for (let idx = 0; idx < config.urls.length; idx += 1) {
-      const entry = config.urls[idx];
+    for (let idx = 0; idx < entries.length; idx += 1) {
+      const entry = entries[idx];
       const { url, phase } = entry;
 
       if (onProgress) {
-        onProgress({ viewport: viewportName, index: idx + 1, total: config.urls.length, url });
+        onProgress({ viewport: viewportName, index: idx + 1, total: entries.length, url });
+      }
+
+      if (!session || sessionUsesStoredAuth !== needsStoredAuth(phase)) {
+        await closeSession();
+        await startSession(phase);
       }
 
       let recorded = null;
@@ -376,12 +438,12 @@ async function runViewport({
           }
 
           const navStarted = Date.now();
-          const nav = await navigateToUrl(session.page, url, config.options);
+          const nav = await navigateToUrl(session.page, url, config.options, documentCache);
           if (nav.httpStatus !== null && nav.httpStatus >= 400 && !config.options.allowHttpErrors) {
             throw new Error(`HTTP ${nav.httpStatus} error response for ${url}`);
           }
           const currentUrl = session.page.url();
-          const loggedOut = await detectLoggedOut({
+          const loggedOut = phase !== 'pre-login' && await detectLoggedOut({
             auth: config.auth,
             url: currentUrl,
             html: nav.rawHtml || '',
@@ -443,6 +505,7 @@ async function runViewport({
             auditResponse = hookDocResponse || null;
             auditHttpStatus = hookDocResponse ? hookDocResponse.status() : nav.httpStatus;
             auditRawHtml = hookDocResponse ? await hookDocResponse.text().catch(() => null) : null;
+            rememberDocument(documentCache, auditResponse, auditRawHtml);
           }
 
           let auditOutcome;
@@ -484,7 +547,7 @@ async function runViewport({
           if (attempt === 0 && recoveries < maxRecoveries && isBrowserCrashedError(error)) {
             recoveries += 1;
             await closeSession();
-            await startSession();
+            await startSession(phase);
             if (authState.attempted && config.auth.type === 'custom') {
               authState = { attempted: false, succeeded: null, error: null };
             }

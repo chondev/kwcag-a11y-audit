@@ -446,6 +446,21 @@ function toStandardIssues({ vnuResult, controlChars, runtimeDuplicates, viewport
     });
   }
 
+  if (vnuResult.truncated) {
+    issues.push({
+      auditor: 'markup',
+      ruleId: 'markup-check-truncated',
+      kwcag: ['32-1'],
+      wcag: ['4.1.1'],
+      severity: 'review',
+      viewport,
+      url,
+      selector: null,
+      message: '복구할 수 없는 문법 오류로 마크업 검사가 중단되었습니다. 이후 오류는 집계되지 않았으므로 앞선 오류를 수정한 뒤 다시 점검하세요.',
+      evidence: { category: 'truncated' },
+    });
+  }
+
   for (const dup of runtimeDuplicates || []) {
     issues.push({
       auditor: 'markup',
@@ -542,6 +557,7 @@ const auditor = {
       },
       meta: {
         kwcagViolationCount: vnuResult.kwcagViolationCount,
+        truncated: vnuResult.truncated,
         controlCharCount: controlChars.length,
         runtimeDuplicateCount: runtimeDuplicates.length,
       },

@@ -1,5 +1,7 @@
 'use strict';
 
+const { isWcagOnlyStandard } = require('../config/defaults');
+
 const RULE_META = Object.freeze({
   'table-layout-no-role': { kwcag: ['3-1'], wcag: ['1.3.1'] },
   'table-missing-caption': { kwcag: ['3-1'], wcag: ['1.3.1'] },
@@ -193,8 +195,30 @@ function collectKwcagDomInPage(opts = {}) {
       return;
     }
 
+    const isComplexTable = (table.tHead ? table.tHead.rows.length : 0) > 1
+      || table.querySelector('th[colspan], th[rowspan]') !== null;
+
     if (!caption) {
-      pushIssue('fail', 'table', 'table-missing-caption', '데이터 표에 <caption>이 누락되었습니다.', table);
+      const labelledBy = norm(table.getAttribute('aria-labelledby'))
+        .split(' ')
+        .map((id) => (id ? document.getElementById(id) : null))
+        .filter(Boolean)
+        .map((el) => norm(el.textContent))
+        .join(' ');
+      const figcaption = table.closest('figure')?.querySelector('figcaption');
+      const altName = norm(table.getAttribute('aria-label')) || norm(labelledBy)
+        || (figcaption && !isHiddenFromAT(figcaption) ? exposedText(figcaption) : '');
+      if (altName) {
+        pushIssue(
+          'review',
+          'table',
+          'table-missing-caption',
+          `<caption> 없이 다른 방법으로 표 제목("${altName.slice(0, 40)}")을 제공합니다. 표의 제목과 구성을 충분히 알 수 있는지 확인하세요.`,
+          table
+        );
+      } else {
+        pushIssue('fail', 'table', 'table-missing-caption', '데이터 표에 <caption>이 누락되었습니다.', table);
+      }
     } else if (isHiddenFromAT(caption)) {
       pushIssue(
         'fail',
@@ -226,7 +250,7 @@ function collectKwcagDomInPage(opts = {}) {
         'table-th-no-scope',
         `<th> ${noScopeThs.length}개에 scope(또는 id) 속성이 누락되었습니다.`,
         table,
-        { missingCount: noScopeThs.length }
+        { missingCount: noScopeThs.length, complexTable: isComplexTable }
       );
     }
 
@@ -282,8 +306,9 @@ function collectKwcagDomInPage(opts = {}) {
     });
     const fullText = candidates.map((c) => effectiveFullNoticeText(c)).join(' ');
     if (!hasAriaState && !STATE_TEXT_RE.test(fullText)) {
+      // Without role="tab" the active state is only guessed from class names.
       pushIssue(
-        'fail',
+        isRoleTab ? 'fail' : 'review',
         'state',
         isRoleTab ? 'state-tab-missing' : 'state-active-missing',
         `활성 상태 항목("${exposedText(el).slice(0, 40)}")에 aria-selected/aria-current 또는 상태 텍스트('선택됨'/'현재단계')가 누락되었습니다.`,
@@ -300,11 +325,12 @@ function collectKwcagDomInPage(opts = {}) {
       '[class*="slide"], [class*="swiper"], [class*="slick"], [class*="carousel"], [class*="banner"], [id*="slider"]'
     );
     if (sliderAnc) {
+      // aria-live="polite" is recommended for carousels that do not rotate automatically.
       pushIssue(
-        'fail',
+        'review',
         'state',
         'slider-aria-live',
-        `슬라이드/배너 영역에 aria-live="${live}"가 지정되어 자동 전환 시 스크린리더 탐색을 방해할 수 있습니다.`,
+        `슬라이드/배너 영역에 aria-live="${live}"가 지정되어 자동 전환되는 경우 스크린리더 탐색을 방해할 수 있습니다. 자동 전환 여부를 확인하세요.`,
         el
       );
     }
@@ -367,8 +393,9 @@ function collectKwcagDomInPage(opts = {}) {
 
   for (const g of ambGroups.values()) {
     if (g.count >= 2 && g.targets.size >= 2) {
+      // WCAG 2.4.4 allows the purpose to come from surrounding context, which needs human judgement.
       pushIssue(
-        'fail',
+        'review',
         'link',
         'duplicate-ambiguous-link',
         `동일한 모호 링크/버튼 이름("${g.name}")이 서로 다른 대상에 ${g.count}회 반복되었습니다.`,
@@ -379,7 +406,14 @@ function collectKwcagDomInPage(opts = {}) {
   }
 
   // 4. Form labels, label-in-name, readonly datepicker, select onchange (29-1, 23-1, 10-1, 26-3)
-  const DATE_HINT_RE = /(date|cal|ymd|birth|grad|day|dt|기간|일자|날짜|생년월일)/i;
+  const DATE_KO_RE = /(기간|일자|날짜|생년월일)/;
+  const DATE_WORD_RE = /^(?:date|cal|calendar|datepicker|ymd|birth|birthday|day|dt|(?:start|strt|end|from|to|birth|reg)(?:date|dt|day|ymd))$/;
+  // Compare whole words so that "width" (dt) or "vertical" (cal) are not taken for dates.
+  const isDateHint = (text) => DATE_KO_RE.test(text) || String(text)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .some((word) => DATE_WORD_RE.test(word));
   const SELECT_JUMP_RE = /(submit\s*\(|location\.|goPage|changePage|movePage)/i;
   const rowLabels = new Map();
 
@@ -456,13 +490,15 @@ function collectKwcagDomInPage(opts = {}) {
       if (ctrl.tagName === 'INPUT' && ctrl.readOnly) {
         const hint = [ctrl.id, ctrl.name, ctrl.className, titleAttr, placeholder, labText].join(' ');
         const nearCalBtn = ctrl.parentElement
-          && ctrl.parentElement.querySelector('button[class*="cal"], img[class*="cal"], .ui-datepicker-trigger');
-        if (ctrl.classList.contains('hasDatepicker') || nearCalBtn || DATE_HINT_RE.test(hint)) {
+          && Array.from(ctrl.parentElement.querySelectorAll('button, img')).some((el) => (
+            el.classList.contains('ui-datepicker-trigger') || isDateHint(el.getAttribute('class') || '')
+          ));
+        if (ctrl.classList.contains('hasDatepicker') || nearCalBtn || isDateHint(hint)) {
           pushIssue(
-            'fail',
+            'review',
             'form',
             'readonly-date-input',
-            `달력/날짜 입력칸에 readonly 속성이 지정되어 직접 키보드 입력이 불가합니다("${(labText || titleAttr || ctrl.name || ctrl.id).slice(0, 30)}").`,
+            `달력/날짜 입력칸에 readonly 속성이 지정되어 직접 입력할 수 없습니다("${(labText || titleAttr || ctrl.name || ctrl.id).slice(0, 30)}"). 키보드로 날짜를 선택할 수 있는지 확인하세요.`,
             ctrl
           );
         }
@@ -622,15 +658,16 @@ function collectKwcagDomInPage(opts = {}) {
   };
 }
 
-function toStandardIssues(rawIssues, { viewport = 'desktop', url = null } = {}) {
+function toStandardIssues(rawIssues, { viewport = 'desktop', url = null, standard = 'kwcag22' } = {}) {
   return rawIssues.map((raw) => {
+    const needsReviewOnly = raw.ruleId === 'table-th-no-scope' && !raw.complexTable && isWcagOnlyStandard(standard);
     const meta = RULE_META[raw.ruleId] || { kwcag: [], wcag: [] };
     return {
       auditor: 'kwcag-dom',
       ruleId: raw.ruleId,
       kwcag: meta.kwcag,
       wcag: meta.wcag,
-      severity: raw.severity === 'fail' ? 'defect' : 'review',
+      severity: raw.severity === 'fail' && !needsReviewOnly ? 'defect' : 'review',
       viewport,
       url,
       selector: raw.path || null,
@@ -671,7 +708,7 @@ const auditor = {
     };
 
     const collected = await page.evaluate(collectKwcagDomInPage, evalOpts);
-    const issues = toStandardIssues(collected.issues, { viewport, url });
+    const issues = toStandardIssues(collected.issues, { viewport, url, standard: config?.standard });
     const counts = summarizeRawIssues(collected.issues);
 
     return {
@@ -684,6 +721,7 @@ const auditor = {
         counts,
         mediaCount: collected.inventory.media.length,
         attachmentCount: collected.inventory.attachments.length,
+        inventory: collected.inventory,
       },
     };
   },

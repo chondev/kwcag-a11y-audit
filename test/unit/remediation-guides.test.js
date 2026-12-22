@@ -47,7 +47,7 @@ describe('remediation-guides', () => {
       evidence: { name: '바로가기' },
     });
     assert.match(ambLink.after, /바로가기/);
-    assert.match(ambLink.after, /sr-only/);
+    assert.match(ambLink.after, /visually-hidden/);
 
     const skipHidden = getRemediationGuide({
       ruleId: 'skip-nav-target-hidden',

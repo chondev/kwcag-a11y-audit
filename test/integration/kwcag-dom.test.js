@@ -49,6 +49,11 @@ describe('kwcag-dom auditor', () => {
     assert.equal(ruleIds.has('table-th-no-scope'), true);
     assert.equal(ruleIds.has('state-tab-missing'), true);
     assert.equal(ruleIds.has('duplicate-ambiguous-link'), true);
+    assert.equal(
+      result.pages[0].issues.find((i) => i.ruleId === 'duplicate-ambiguous-link').severity,
+      'review',
+      'link purpose may be clear from context, so this must not be a confirmed defect'
+    );
     assert.equal(ruleIds.has('new-window-notice-hidden-by-css'), true);
     assert.equal(ruleIds.has('placeholder-only-label'), true);
     assert.equal(ruleIds.has('readonly-date-input'), true);

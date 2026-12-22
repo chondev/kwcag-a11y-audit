@@ -55,7 +55,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
       outline-offset: 2px;
       box-shadow: 0 0 0 2px #ffffff;
     }
-    .sr-only {
+    .visually-hidden {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -782,7 +782,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
         const r = job.reports || {};
         const links = [];
         if (r.html) {
-          links.push('<a class="btn btn-primary" href="/api/reports/' + encodeURIComponent(r.html) + '" target="_blank" rel="noopener noreferrer">HTML 리포트 열기<span class="sr-only"> (새 창)</span></a>');
+          links.push('<a class="btn btn-primary" href="/api/reports/' + encodeURIComponent(r.html) + '" target="_blank" rel="noopener noreferrer">HTML 리포트 열기<span class="visually-hidden"> (새 창)</span></a>');
           links.push('<a class="btn btn-secondary" href="/api/reports/' + encodeURIComponent(r.html) + '?download=1">HTML 다운로드</a>');
         }
         if (r.markdown) {
@@ -808,7 +808,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
             const dt = rep.finishedAt ? rep.finishedAt.replace('T', ' ').slice(0, 19) : rep.baseName;
             const actions = [];
             if (rep.files.html) {
-              actions.push('<a class="btn btn-primary btn-sm" href="/api/reports/' + encodeURIComponent(rep.files.html) + '" target="_blank" rel="noopener noreferrer">HTML<span class="sr-only"> 열기 (새 창)</span></a>');
+              actions.push('<a class="btn btn-primary btn-sm" href="/api/reports/' + encodeURIComponent(rep.files.html) + '" target="_blank" rel="noopener noreferrer">HTML<span class="visually-hidden"> 열기 (새 창)</span></a>');
             }
             if (rep.files.markdown) {
               actions.push('<a class="btn btn-secondary btn-sm" href="/api/reports/' + encodeURIComponent(rep.files.markdown) + '?download=1">MD</a>');

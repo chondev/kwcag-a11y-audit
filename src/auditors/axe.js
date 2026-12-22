@@ -37,7 +37,7 @@ const WCAG_TO_KWCAG = Object.freeze({
   '2.4.6': ['18-1'],
   '2.4.7': ['11-2'],
   '2.5.3': ['23-1'],
-  '3.1.1': ['24-1'],
+  '3.1.1': ['25-1'],
   '3.2.2': ['26-1'],
   '3.3.1': ['28-1'],
   '3.3.2': ['29-1'],
@@ -109,6 +109,7 @@ function toStandardIssues(results, { viewport = 'desktop', url = null } = {}) {
   for (const v of results.violations || []) {
     const wcag = extractWcagCodes(v.tags);
     const kwcag = mapWcagToKwcag(wcag);
+    const isBestPractice = (v.tags || []).includes('best-practice');
     const nodes = Array.isArray(v.nodes) && v.nodes.length > 0 ? v.nodes : [{ target: [] }];
 
     for (const node of nodes) {
@@ -118,11 +119,11 @@ function toStandardIssues(results, { viewport = 'desktop', url = null } = {}) {
         ruleId: v.id,
         kwcag,
         wcag,
-        severity: 'defect',
+        severity: isBestPractice ? 'review' : 'defect',
         viewport,
         url,
         selector,
-        message: `${localizedHelp(v.id, v.help)} (${v.id})`,
+        message: `${isBestPractice ? '모범 사례 권고: ' : ''}${localizedHelp(v.id, v.help)} (${v.id})`,
         evidence: {
           impact: v.impact || null,
           helpUrl: v.helpUrl || null,

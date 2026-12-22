@@ -88,7 +88,9 @@ async function installReadOnlyGuard(page, { mode = 'strict', allowPostUrlPattern
     await route.continue();
   };
 
-  await page.route('**/*', routeHandler);
+  // Context-level routing also covers popups and new tabs opened by the audited page.
+  const context = page.context();
+  await context.route('**/*', routeHandler);
 
   let active = true;
   return {
@@ -96,9 +98,7 @@ async function installReadOnlyGuard(page, { mode = 'strict', allowPostUrlPattern
     async disable() {
       if (!active) return;
       active = false;
-      if (!page.isClosed()) {
-        await page.unroute('**/*', routeHandler).catch(() => {});
-      }
+      await context.unroute('**/*', routeHandler).catch(() => {});
     },
   };
 }

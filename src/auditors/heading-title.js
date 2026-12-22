@@ -1,11 +1,19 @@
 'use strict';
 
-const DEFAULT_MODIFY_PATTERNS = [/modify|edit/i];
+const { DEFAULT_RULES, isWcagOnlyStandard } = require('../config/defaults');
+
+const DEFAULT_MODIFY_PATTERNS = DEFAULT_RULES.modifyUrlPatterns;
 const DEFAULT_DETAIL_PATTERNS = [/\/detail\b|\/view\b/i];
 const DEFAULT_WRITE_PATTERNS = [/\/write\b|\/register\b|\/create\b/i];
 const DEFAULT_STEP_PATTERNS = [/step\d+/i];
 const DEFAULT_IGNORE_QUERY_PARAMS = ['page', 'pageIndex', 'currentPage', 'searchKeyword'];
 const DEFAULT_AJAX_TIMEOUT_MS = 5000;
+const HEADING_ORDER_RULES = new Set(['no-h1', 'multiple-h1', 'heading-level-skip', 'before-first-h1']);
+
+function headingSeverity(issue, standard) {
+  if (issue.category === 'known') return 'info';
+  return isWcagOnlyStandard(standard) && HEADING_ORDER_RULES.has(issue.type) ? 'review' : 'defect';
+}
 
 function collectHeadingsInPage(ajaxSelectors = []) {
   const POP = /popup|modal|dialog|^layer/i;
@@ -444,7 +452,7 @@ const auditor = {
         ruleId: hIssue.type,
         kwcag: ['18-1'],
         wcag: ['1.3.1', '2.4.6'],
-        severity: hIssue.category === 'known' ? 'info' : 'defect',
+        severity: headingSeverity(hIssue, config?.standard),
         viewport,
         url,
         selector: hIssue.selector || null,
@@ -467,8 +475,13 @@ const auditor = {
       });
     }
 
+    const incomplete = ajaxStatus
+      .filter((item) => !item.loaded)
+      .map((item) => `Ajax content not loaded: ${item.selector}`);
+
     return {
       issues,
+      incomplete,
       data: {
         title,
         flowCompact: headingAnalysis.flowCompact,
@@ -483,8 +496,12 @@ const auditor = {
     };
   },
   async postSuite({ pages, config }) {
-    const okPages = pages.filter((p) => p.status === 'ok');
-    const { issues } = analyzePageTitles(okPages, config?.rules || {});
+    // A page can be "partial" because of another auditor; its title is still valid evidence.
+    const titledPages = pages.filter((p) => {
+      const ownMeta = p.auditorMeta?.['heading-title'];
+      return ownMeta ? ownMeta.status === 'ok' : p.status === 'ok';
+    });
+    const { issues } = analyzePageTitles(titledPages, config?.rules || {});
     return { issues };
   },
 };

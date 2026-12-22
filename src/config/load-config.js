@@ -342,7 +342,12 @@ async function loadConfig({
     const baselineBaseDir = cliOptions.options?.baseline ? cwd : configDir;
     options.baseline = path.resolve(baselineBaseDir, options.baseline);
   }
-  if (options.withContrast && !checks.includes('contrast')) {
+  // An explicit checks list overrides the profile; only an equally explicit withContrast extends it.
+  const checksExplicit = Boolean(cliOptions.checks ?? overrides.checks ?? fileConfig.checks);
+  const contrastExplicit = cliOptions.checks
+    ? cliOptions.options?.withContrast
+    : (cliOptions.options?.withContrast ?? overrides.options?.withContrast ?? fileConfig.options?.withContrast);
+  if (options.withContrast && (!checksExplicit || contrastExplicit) && !checks.includes('contrast')) {
     checks.push('contrast');
   }
   if (checks.includes('contrast') && !checks.includes('axe')) {

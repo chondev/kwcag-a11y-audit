@@ -52,9 +52,19 @@ function prepareFocusAuditInPage() {
     return r.width > 0 && r.height > 0;
   }
 
+  function snapshotPseudo(node) {
+    return ['::before', '::after'].map((pseudo) => {
+      const ps = getComputedStyle(node, pseudo);
+      if (ps.content === 'none' || ps.content === 'normal' || ps.display === 'none'
+        || ps.visibility === 'hidden' || ps.opacity === '0') return '';
+      return [ps.opacity, ps.outline, ps.border, ps.boxShadow, ps.backgroundColor, ps.width, ps.height].join('|');
+    }).join('||');
+  }
+
   function snapshotStyle(el) {
     const cs = getComputedStyle(el);
     return {
+      pseudo: snapshotPseudo(el),
       outlineStyle: cs.outlineStyle,
       outlineWidth: cs.outlineWidth,
       outlineColor: cs.outlineColor,
@@ -93,11 +103,15 @@ function prepareFocusAuditInPage() {
       const f = el.getAttribute('for');
       if ((f && document.getElementById(f)) || el.querySelector('input, select, textarea')) return;
     }
+    const hasInnerControl = Array.from(
+      el.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    ).some(isVisible);
+    const label = `비대화형 <${el.tagName.toLowerCase()}>에 onclick만 있고 tabindex가 없습니다("${(el.textContent || '').trim().slice(0, 40)}").`;
     issues.push({
-      severity: 'fail',
+      severity: hasInnerControl ? 'review' : 'fail',
       category: 'keyboard',
       ruleId: 'noninteractive-onclick',
-      message: `비대화형 <${el.tagName.toLowerCase()}>에 onclick만 있고 tabindex가 없습니다("${(el.textContent || '').trim().slice(0, 40)}").`,
+      message: hasInnerControl ? `${label} 내부 링크·버튼으로 같은 기능을 쓸 수 있는지 확인하세요.` : label,
       path: shortPath(el),
     });
   });
@@ -109,8 +123,8 @@ function prepareFocusAuditInPage() {
     .forEach((el) => {
       const kfaId = String(seq++);
       el.dataset.kfaId = kfaId;
-      const isCheckOrRadio = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type);
-      const assocLabel = (isCheckOrRadio && el.id)
+      const usesLabelProxy = el.tagName === 'INPUT' && /^(checkbox|radio|file)$/i.test(el.type);
+      const assocLabel = (usesLabelProxy && el.id)
         ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
         : null;
       snapMap.set(kfaId, {
@@ -182,9 +196,19 @@ function inspectActiveElementInPage() {
     return { r: 255, g: 255, b: 255, a: 1 };
   }
 
+  function snapshotPseudo(node) {
+    return ['::before', '::after'].map((pseudo) => {
+      const ps = getComputedStyle(node, pseudo);
+      if (ps.content === 'none' || ps.content === 'normal' || ps.display === 'none'
+        || ps.visibility === 'hidden' || ps.opacity === '0') return '';
+      return [ps.opacity, ps.outline, ps.border, ps.boxShadow, ps.backgroundColor, ps.width, ps.height].join('|');
+    }).join('||');
+  }
+
   function snapshotStyle(node) {
     const cs = getComputedStyle(node);
     return {
+      pseudo: snapshotPseudo(node),
       outlineStyle: cs.outlineStyle,
       outlineWidth: cs.outlineWidth,
       outlineColor: cs.outlineColor,
@@ -208,6 +232,7 @@ function inspectActiveElementInPage() {
       || before.borderBottomColor !== after.borderBottomColor
       || before.backgroundColor !== after.backgroundColor
       || before.textDecorationLine !== after.textDecorationLine
+      || (after.pseudo !== '||' && before.pseudo !== after.pseudo)
     );
   }
 
@@ -220,10 +245,10 @@ function inspectActiveElementInPage() {
     return 'other';
   }
 
-  function finishTransitions(node) {
+  function finishTransitions(node, withPseudo = false) {
     if (!node || typeof node.getAnimations !== 'function') return;
     try {
-      node.getAnimations().forEach((anim) => {
+      node.getAnimations({ subtree: withPseudo }).forEach((anim) => {
         if (typeof CSSTransition !== 'undefined' && anim instanceof CSSTransition) {
           anim.finish();
         }
@@ -265,15 +290,15 @@ function inspectActiveElementInPage() {
     return Math.round(Math.max(...ratios) * 100) / 100;
   }
 
-  const isCheckOrRadio = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type);
-  const assocLabel = (isCheckOrRadio && el.id)
+  const usesLabelProxy = el.tagName === 'INPUT' && /^(checkbox|radio|file)$/i.test(el.type);
+  const assocLabel = (usesLabelProxy && el.id)
     ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
     : null;
   const siblingLabel = assocLabel && assocLabel !== el.parentElement ? assocLabel : null;
 
-  finishTransitions(el);
+  finishTransitions(el, true);
   finishTransitions(el.parentElement);
-  finishTransitions(siblingLabel);
+  finishTransitions(siblingLabel, true);
 
   const kfaId = el.dataset ? el.dataset.kfaId : null;
   const before = (window.__kfaSnap && kfaId && window.__kfaSnap.get(kfaId)) || null;
@@ -315,7 +340,7 @@ function inspectActiveElementInPage() {
     || r.right <= 0
     || r.left >= window.innerWidth + 50;
 
-  const outlineContrast = (isCheckOrRadio && hiddenRect && labelHasRing)
+  const outlineContrast = (usesLabelProxy && hiddenRect && labelHasRing)
     ? computeOutlineContrast(siblingLabel, afterLabel)
     : computeOutlineContrast(el, afterSelf);
 
@@ -332,7 +357,7 @@ function inspectActiveElementInPage() {
     return (assocLabel && (assocLabel.innerText || assocLabel.textContent)) || '';
   })();
 
-  const posRect = (isCheckOrRadio && hiddenRect && labelHasRing && siblingLabel)
+  const posRect = (usesLabelProxy && hiddenRect && labelHasRing && siblingLabel)
     ? siblingLabel.getBoundingClientRect()
     : r;
 
@@ -351,7 +376,7 @@ function inspectActiveElementInPage() {
       || ''
     ).replace(/\s+/g, ' ').trim().slice(0, 40),
     region: region(el),
-    isCheckOrRadio,
+    usesLabelProxy,
     isSkipCandidate,
     isFixed,
     hiddenRect,
@@ -393,7 +418,7 @@ async function scanTabTraversal(page, maxTabs = DEFAULT_MAX_TABS) {
     seenKfa.add(key);
     tabCount += 1;
 
-    if (info.hiddenRect && !(info.isCheckOrRadio && info.parentHasRing) && !(info.isSkipCandidate && i < 4)) {
+    if (info.hiddenRect && !(info.usesLabelProxy && info.parentHasRing) && !(info.isSkipCandidate && i < 4)) {
       issues.push({
         severity: 'fail',
         category: 'focus',
@@ -706,6 +731,7 @@ async function scanPopupTriggers(page, triggerSelectors = []) {
         opened: true,
         hasRoleDialog: dlg.getAttribute('role') === 'dialog' || dlg.tagName === 'DIALOG',
         focusEntered: Boolean(active && (active === dlg || dlg.contains(active))),
+        isModal: dlg.getAttribute('aria-modal') === 'true' || dlg.matches(':modal'),
         triggerExists: Boolean(trigger),
       };
     }, sel);
@@ -736,6 +762,8 @@ async function scanPopupTriggers(page, triggerSelectors = []) {
       const inside = await page.evaluate(() => {
         const dlg = document.querySelector('[data-kfa-dialog="active"]');
         const a = document.activeElement;
+        // Content behind a native modal is inert; focus on <body> means the browser UI, not the background.
+        if (dlg && dlg.matches(':modal') && (!a || a === document.body)) return true;
         return Boolean(dlg && a && (a === dlg || dlg.contains(a)));
       });
       if (!inside) {
@@ -745,10 +773,10 @@ async function scanPopupTriggers(page, triggerSelectors = []) {
     }
     if (escaped) {
       issues.push({
-        severity: 'fail',
+        severity: openState.isModal ? 'fail' : 'review',
         category: 'dialog',
         ruleId: 'dialog-focus-escaped',
-        message: `레이어 팝업(${sel}) 내부 Tab 순회 시 배경으로 초점이 벗어났습니다.`,
+        message: `레이어 팝업(${sel}) 내부 Tab 순회 시 배경으로 초점이 벗어났습니다.${openState.isModal ? '' : ' 모달로 동작하는 팝업인지 확인하세요.'}`,
         path: sel,
       });
     }
@@ -770,10 +798,10 @@ async function scanPopupTriggers(page, triggerSelectors = []) {
 
     if (closedState.stillOpen) {
       issues.push({
-        severity: 'fail',
+        severity: 'review',
         category: 'dialog',
         ruleId: 'dialog-esc-not-closed',
-        message: `레이어 팝업(${sel})이 Esc 키로 닫히지 않았습니다.`,
+        message: `레이어 팝업(${sel})이 Esc 키로 닫히지 않았습니다. 키보드로 닫을 수 있는 버튼이 있는지 확인하세요.`,
         path: sel,
       });
     } else if (!closedState.returned) {

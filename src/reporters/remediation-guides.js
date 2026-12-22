@@ -1,5 +1,11 @@
 'use strict';
 
+// Shared by the caption guide and the one-time sample in the HTML report.
+const VISUALLY_HIDDEN_SAMPLE = Object.freeze({
+  css: '.visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}',
+  usage: '<a href="/notice/1">\n  <span class="visually-hidden">공지사항 </span>더보기\n</a>',
+});
+
 function cleanStr(val, fallback = '') {
   const s = String(val == null ? '' : val).replace(/\s+/g, ' ').trim();
   return s || fallback;
@@ -31,8 +37,8 @@ const KWCAG_FALLBACKS = Object.freeze({
   '3-1': {
     summary: '데이터 표에는 제목(<caption>)과 머리글 셀(<th scope>)을 올바르게 제공하세요.',
     before: '<table>\n  <tr><td>구분</td><td>내용</td></tr>\n</table>',
-    after: '<table>\n  <caption class="sr-only">[표 제목 및 주요 항목 안내]</caption>\n  <thead>\n    <tr><th scope="col">구분</th><th scope="col">내용</th></tr>\n  </thead>\n  <tbody>\n    <tr><td>항목</td><td>값</td></tr>\n  </tbody>\n</table>',
-    note: '캡션을 시각적으로 숨길 때는 display:none 대신 .sr-only 클래스를 사용하세요.',
+    after: '<table>\n  <caption class="visually-hidden">[표 제목 및 주요 항목 안내]</caption>\n  <thead>\n    <tr><th scope="col">구분</th><th scope="col">내용</th></tr>\n  </thead>\n  <tbody>\n    <tr><td>항목</td><td>값</td></tr>\n  </tbody>\n</table>',
+    note: '캡션을 시각적으로 숨길 때는 display:none 대신 .visually-hidden 클래스를 사용하세요.',
   },
   '8-1': {
     summary: '텍스트와 배경 간 명도 대비를 일반 텍스트 4.5:1 이상(큰 텍스트·UI 구성요소 3:1 이상)으로 확보하세요.',
@@ -79,13 +85,13 @@ const KWCAG_FALLBACKS = Object.freeze({
   '19-1': {
     summary: '링크나 버튼의 이름만으로 목적지와 동작을 이해할 수 있도록 구체적인 텍스트를 제공하세요.',
     before: '<a href="/notice/1">더보기</a>',
-    after: '<a href="/notice/1"><span class="sr-only">공지사항 </span>더보기</a>',
-    note: '주변 문맥 없이 링크 목록만 읽는 스크린리더 사용자를 위해 .sr-only 또는 aria-label로 대상을 보충하세요.',
+    after: '<a href="/notice/1"><span class="visually-hidden">공지사항 </span>더보기</a>',
+    note: '주변 문맥 없이 링크 목록만 읽는 스크린리더 사용자를 위해 .visually-hidden 또는 aria-label로 대상을 보충하세요.',
   },
   '29-1': {
     summary: '모든 입력 서식에 <label for="id"> 또는 aria-label/title로 명확한 레이블을 연결하세요.',
     before: '<input type="text" placeholder="검색어 입력">',
-    after: '<label for="search-keyword" class="sr-only">검색어</label>\n<input id="search-keyword" type="text" placeholder="검색어 입력">',
+    after: '<label for="search-keyword" class="visually-hidden">검색어</label>\n<input id="search-keyword" type="text" placeholder="검색어 입력">',
     note: 'placeholder는 값을 입력하면 사라지므로 단독 레이블로 사용할 수 없습니다.',
   },
   '32-1': {
@@ -279,7 +285,7 @@ const RULE_BUILDERS = {
     summary: '문서의 주제를 대표하는 <h1> 헤딩을 1개 제공하세요.',
     before: '<main>\n  <div class="page-title">공지사항</div>\n</main>',
     after: '<main>\n  <h1 class="page-title">공지사항</h1>\n</main>',
-    note: '디자인상 제목을 숨겨야 하는 메인/인트로 화면이라면 <h1 class="sr-only">사이트명 - 핵심 주제</h1>를 제공하세요.',
+    note: '디자인상 제목을 숨겨야 하는 메인/인트로 화면이라면 <h1 class="visually-hidden">사이트명 - 핵심 주제</h1>를 제공하세요.',
   }),
   'multiple-h1': () => ({
     summary: '페이지당 최상위 <h1>은 1개만 두고, 나머지 대제목은 <h2> 이하로 조정하세요.',
@@ -303,7 +309,7 @@ const RULE_BUILDERS = {
     summary: '빈 헤딩 태그를 삭제하거나 의미 있는 제목 텍스트(또는 이미지 alt)를 넣으세요.',
     before: '<h2></h2>',
     after: '<h2>공지사항</h2>',
-    note: '배경 이미지로 제목을 표현한 경우 <span class="sr-only">제목</span>을 내부에 제공하세요.',
+    note: '배경 이미지로 제목을 표현한 경우 <span class="visually-hidden">제목</span>을 내부에 제공하세요.',
   }),
   'empty-title': () => ({
     summary: '<head> 내부에 현재 페이지의 용도를 설명하는 비어 있지 않은 <title>을 선언하세요.',
@@ -400,14 +406,14 @@ const RULE_BUILDERS = {
   'table-missing-caption': () => ({
     summary: '데이터 표의 첫 번째 자식으로 표의 제목과 주요 열 구성을 설명하는 <caption>을 추가하세요.',
     before: '<table>\n  <thead><tr><th scope="col">구분</th><th scope="col">일정</th></tr></thead>\n</table>',
-    after: '<table>\n  <caption class="sr-only">시험 일정표 - 구분, 일정 정보</caption>\n  <thead><tr><th scope="col">구분</th><th scope="col">일정</th></tr></thead>\n</table>',
-    note: '표 제목을 화면에 노출하지 않을 때는 .sr-only 클래스를 사용해 보조기술에만 제공하세요.',
+    after: '<table>\n  <caption class="visually-hidden">시험 일정표 - 구분, 일정 정보</caption>\n  <thead><tr><th scope="col">구분</th><th scope="col">일정</th></tr></thead>\n</table>',
+    note: '표 제목을 화면에 노출하지 않을 때는 .visually-hidden 클래스를 사용해 보조기술에만 제공하세요.',
   }),
   'table-hidden-caption': () => ({
-    summary: '<caption>에 display:none이나 visibility:hidden을 쓰면 스크린리더가 읽지 못합니다. .sr-only 기법으로 교체하세요.',
+    summary: '<caption>에 display:none이나 visibility:hidden을 쓰면 스크린리더가 읽지 못합니다. .visually-hidden 기법으로 교체하세요.',
     before: 'table caption { display: none; }',
-    after: '.sr-only {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}',
-    note: '<caption class="sr-only">표 제목</caption> 형태로 적용하면 시각적으로 숨기면서 보조기술에는 정상 노출됩니다.',
+    after: VISUALLY_HIDDEN_SAMPLE.css,
+    note: '<caption class="visually-hidden">표 제목</caption> 형태로 적용하면 시각적으로 숨기면서 보조기술에는 정상 노출됩니다. 프로젝트에 같은 역할의 클래스(.sr-only, .blind 등)가 이미 있다면 그것을 사용하세요.',
   }),
   'table-empty-caption': () => ({
     summary: '비어 있는 <caption> 안에 표의 제목과 구성 항목을 구체적으로 작성하세요.',
@@ -448,11 +454,11 @@ const RULE_BUILDERS = {
   'state-active-missing': () => ({
     summary: '색상·클래스(.active/.on)로만 구분된 현재 단계/활성 항목에 aria-current 또는 상태 텍스트를 추가하세요.',
     before: '<li class="step active">1. 약관동의</li>',
-    after: '<li class="step active" aria-current="step">1. 약관동의 <span class="sr-only">(현재 단계)</span></li>',
+    after: '<li class="step active" aria-current="step">1. 약관동의 <span class="visually-hidden">(현재 단계)</span></li>',
     note: '현재 페이지 링크에는 aria-current="page", 진행 단계에는 aria-current="step"을 사용합니다.',
   }),
   'slider-aria-live': () => ({
-    summary: '자동 전환되는 슬라이드/배너의 aria-live 속성을 제거하거나 aria-live="off"로 변경하세요.',
+    summary: '자동 전환되지 않는 슬라이드라면 aria-live="polite"를 유지해도 됩니다. 자동 전환된다면 aria-live 속성을 제거하거나 aria-live="off"로 변경하세요.',
     before: '<div class="swiper-wrapper" aria-live="polite">...</div>',
     after: '<div class="swiper-wrapper" aria-live="off">...</div>',
     note: '자동 슬라이드에 aria-live가 켜져 있으면 사용자가 다른 영역을 읽는 도중 계속 방해를 받습니다.',
@@ -460,22 +466,22 @@ const RULE_BUILDERS = {
   'duplicate-ambiguous-link': (issue) => {
     const name = cleanStr(issue.evidence?.name, '더보기');
     return {
-      summary: `"${name}" 링크가 서로 다른 대상에 반복 사용되었습니다. 링크 자체에 대상을 구분할 수 있는 숨김 텍스트(.sr-only)나 aria-label을 추가하세요.`,
+      summary: `"${name}" 링크가 서로 다른 대상에 반복 사용되었습니다. 같은 문단·목록 항목·표 머리글 등 주변 문맥으로 목적을 알 수 있는지 확인하고, 알 수 없다면 링크 자체에 대상을 구분할 수 있는 숨김 텍스트(.visually-hidden)나 aria-label을 추가하세요.`,
       before: `<a href="/a">${name}</a>\n<a href="/b">${name}</a>`,
-      after: `<a href="/a"><span class="sr-only">[대상 A] </span>${name}</a>\n<a href="/b"><span class="sr-only">[대상 B] </span>${name}</a>`,
-      note: 'title 속성은 모바일 및 일부 스크린리더에서 읽히지 않을 수 있으므로 .sr-only 또는 aria-label 사용을 권장합니다.',
+      after: `<a href="/a"><span class="visually-hidden">[대상 A] </span>${name}</a>\n<a href="/b"><span class="visually-hidden">[대상 B] </span>${name}</a>`,
+      note: 'title 속성은 모바일 및 일부 스크린리더에서 읽히지 않을 수 있으므로 .visually-hidden 또는 aria-label 사용을 권장합니다.',
     };
   },
   'missing-new-window-notice': () => ({
     summary: '새 창(target="_blank" 등)으로 열리는 링크에 "새 창 열림" 안내를 보조기술이 읽을 수 있게 제공하세요.',
     before: '<a href="https://example.org" target="_blank" rel="noopener noreferrer">관련 사이트</a>',
-    after: '<a href="https://example.org" target="_blank" rel="noopener noreferrer" title="새 창 열림">\n  관련 사이트<span class="sr-only"> (새 창 열림)</span>\n</a>',
-    note: '시각적 아이콘이 있다면 아이콘과 함께 .sr-only 텍스트를 넣으면 가장 확실합니다.',
+    after: '<a href="https://example.org" target="_blank" rel="noopener noreferrer" title="새 창 열림">\n  관련 사이트<span class="visually-hidden"> (새 창 열림)</span>\n</a>',
+    note: '시각적 아이콘이 있다면 아이콘과 함께 .visually-hidden 텍스트를 넣으면 가장 확실합니다.',
   }),
   'new-window-notice-hidden-by-css': () => ({
-    summary: '새 창 안내 텍스트가 display:none 등으로 숨겨져 보조기술에 전달되지 않습니다. .sr-only 스타일로 변경하세요.',
+    summary: '새 창 안내 텍스트가 display:none 등으로 숨겨져 보조기술에 전달되지 않습니다. .visually-hidden 스타일로 변경하세요.',
     before: '<a href="https://example.org" target="_blank">외부 안내 <span style="display:none">새 창</span></a>',
-    after: '<a href="https://example.org" target="_blank" rel="noopener noreferrer">외부 안내 <span class="sr-only">(새 창 열림)</span></a>',
+    after: '<a href="https://example.org" target="_blank" rel="noopener noreferrer">외부 안내 <span class="visually-hidden">(새 창 열림)</span></a>',
     note: 'display:none과 visibility:hidden은 스크린리더에서도 완전히 무시됩니다.',
   }),
   'close-btn-popup-prefix': () => ({
@@ -499,7 +505,7 @@ const RULE_BUILDERS = {
   'placeholder-only-label': () => ({
     summary: 'placeholder만 있고 레이블이 없습니다. <label for="id"> 또는 aria-label/title을 추가하세요.',
     before: '<input id="keyword" type="text" placeholder="검색어를 입력하세요">',
-    after: '<label for="keyword" class="sr-only">검색어</label>\n<input id="keyword" type="text" placeholder="검색어를 입력하세요">',
+    after: '<label for="keyword" class="visually-hidden">검색어</label>\n<input id="keyword" type="text" placeholder="검색어를 입력하세요">',
     note: 'placeholder는 입력을 시작하면 사라지므로 레이블 대체 수단이 될 수 없습니다.',
   }),
   'label-in-name-mismatch': () => ({
@@ -509,7 +515,7 @@ const RULE_BUILDERS = {
     note: '음성 입력 사용자가 화면에 보이는 텍스트로 명령할 수 있도록 보이는 문구를 그대로 포함해야 합니다.',
   }),
   'readonly-date-input': () => ({
-    summary: '날짜 입력칸의 readonly를 제거해 키보드로 직접 입력할 수 있게 하고, 입력 형식(예: YYYY-MM-DD)을 안내하세요.',
+    summary: '달력을 키보드로 조작할 수 있는지 확인하고, 조작할 수 없다면 날짜 입력칸의 readonly를 제거해 키보드로 직접 입력할 수 있게 하고, 입력 형식(예: YYYY-MM-DD)을 안내하세요.',
     before: '<input id="birth" type="text" readonly class="hasDatepicker">',
     after: '<label for="birth">생년월일 (예: 1990-01-01)</label>\n<input id="birth" type="text" placeholder="YYYY-MM-DD">',
     note: '달력 팝업 버튼은 보조 수단으로 유지하되 직접 키보드 입력을 막지 않아야 합니다.',
@@ -656,7 +662,7 @@ const RULE_BUILDERS = {
     note: '네이티브 <dialog>의 showModal()을 사용하면 초점 트랩과 Esc 닫기가 브라우저에서 기본 지원됩니다.',
   }),
   'dialog-esc-not-closed': () => ({
-    summary: '모달이 열린 상태에서 Esc 키를 누르면 모달이 닫히도록 keydown 핸들러를 추가하세요.',
+    summary: '키보드로 닫을 수 있는 닫기 버튼을 반드시 제공하고, Esc 키로도 닫히도록 keydown 핸들러를 추가하는 것을 권장합니다.',
     before: '<!-- 닫기 버튼 클릭으로만 닫힘 -->',
     after: 'dialog.addEventListener("keydown", (e) => {\n  if (e.key === "Escape") closeDialog();\n});',
     note: 'Esc로 닫힐 때도 모달을 열었던 트리거 버튼으로 초점을 복귀시켜야 합니다.',
@@ -726,13 +732,13 @@ const RULE_BUILDERS = {
     summary: '링크에 접근 가능한 이름(텍스트, 이미지 alt, 또는 aria-label)을 제공하세요.',
     before: '<a href="/home"><i class="ic-home"></i></a>',
     after: '<a href="/home" aria-label="홈으로 이동">\n  <i class="ic-home" aria-hidden="true"></i>\n</a>',
-    note: '배경 이미지 링크라면 내부에 <span class="sr-only">링크명</span>을 넣으세요.',
+    note: '배경 이미지 링크라면 내부에 <span class="visually-hidden">링크명</span>을 넣으세요.',
   }),
   label: () => ({
     summary: '입력 요소(<input>, <select>, <textarea>)에 연결된 <label for="id"> 또는 aria-label/title을 제공하세요.',
     before: '<input id="email" type="email">',
     after: '<label for="email">이메일</label>\n<input id="email" type="email">',
-    note: '시각적 레이블을 표시할 수 없는 검색창 등은 <label class="sr-only"> 또는 title 속성을 사용하세요.',
+    note: '시각적 레이블을 표시할 수 없는 검색창 등은 <label class="visually-hidden"> 또는 title 속성을 사용하세요.',
   }),
   'frame-title': () => ({
     summary: '<iframe>에 내용을 설명하는 title 속성을 추가하세요.',
@@ -884,6 +890,7 @@ function getRemediationGuide(issue) {
 }
 
 module.exports = {
+  VISUALLY_HIDDEN_SAMPLE,
   getRemediationGuide,
   RULE_BUILDERS,
   KWCAG_FALLBACKS,

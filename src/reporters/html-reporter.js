@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { STANDARDS, PROFILES } = require('../config/defaults');
-const { getRemediationGuide } = require('./remediation-guides');
+const { getRemediationGuide, VISUALLY_HIDDEN_SAMPLE } = require('./remediation-guides');
 const { buildClientPromptHelpersScript } = require('./agent-prompt');
 
 function escapeHtml(value) {
@@ -107,7 +107,32 @@ function renderUrlHtml(value) {
   const text = String(value ?? '');
   if (!isSafeHttpUrl(text)) return escapeHtml(text);
   const escaped = escapeHtml(text.trim());
-  return `<a class="url-link" href="${escaped}" target="_blank" rel="noopener noreferrer" title="새 창 열림">${escaped}<span class="sr-only"> (새 창 열림)</span></a>`;
+  return `<a class="url-link" href="${escaped}" target="_blank" rel="noopener noreferrer" title="새 창 열림">${escaped}<span class="visually-hidden"> (새 창 열림)</span></a>`;
+}
+
+function renderVisuallyHiddenSample(issues) {
+  const isUsed = issues.some(({ guide }) => (
+    guide && [guide.summary, guide.after, guide.note].some((text) => String(text || '').includes('visually-hidden'))
+  ));
+  if (!isUsed) return '';
+
+  return `<details id="visually-hidden-sample" class="guide-box sample-box">
+        <summary>공통 예시 · visually-hidden 클래스 (화면에서만 숨기고 보조기술에는 제공)</summary>
+        <div class="guide-body">
+          <p class="guide-summary">해결 가이드의 예시 코드에 나오는 <code>visually-hidden</code>은 브라우저 기본 기능이 아니므로, 아래 CSS를 프로젝트 공통 스타일에 한 번 추가해야 합니다.</p>
+          <div class="guide-code-grid">
+            <div class="code-panel good">
+              <div class="code-head"><span>CSS</span><button id="btn-copy-sample" type="button" class="btn-copy" aria-label="visually-hidden CSS 코드 복사">코드 복사</button></div>
+              <pre><code id="visually-hidden-css">${escapeHtml(VISUALLY_HIDDEN_SAMPLE.css)}</code></pre>
+            </div>
+            <div class="code-panel good">
+              <div class="code-head"><span>사용 예</span></div>
+              <pre><code>${escapeHtml(VISUALLY_HIDDEN_SAMPLE.usage)}</code></pre>
+            </div>
+          </div>
+          <p class="guide-note">같은 역할의 클래스(.sr-only, .blind 등)가 이미 있다면 그것을 사용하세요. 링크·버튼처럼 초점을 받는 요소에는 초점을 받았을 때 화면에 보이도록 별도 스타일이 필요합니다.</p>
+        </div>
+      </details>`;
 }
 
 function formatHtml(suiteResult) {
@@ -228,7 +253,7 @@ function formatHtml(suiteResult) {
       z-index: 1000;
     }
     .skip-link:focus { left: 12px; top: 12px; outline: 2px solid #000; }
-    .sr-only {
+    .visually-hidden {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -239,7 +264,7 @@ function formatHtml(suiteResult) {
       white-space: nowrap;
       border: 0;
     }
-    .url-link { color: var(--accent); text-decoration: underline; word-break: break-all; }
+    .url-link { color: var(--accent); text-decoration: underline; word-break: break-all; display: inline-block; min-width: 24px; min-height: 24px; }
     .url-link:hover { color: #1e3a8a; }
     .url-link:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
     header {
@@ -292,8 +317,8 @@ function formatHtml(suiteResult) {
     .issues-table td[data-label="뷰포트"] { white-space: nowrap; }
     .sel-col { width: 38px; text-align: center; }
     .sel-col input[type="checkbox"] {
-      width: 17px;
-      height: 17px;
+      width: 24px;
+      height: 24px;
       margin: 0;
       vertical-align: middle;
       cursor: pointer;
@@ -379,6 +404,9 @@ function formatHtml(suiteResult) {
       background: #f8fafc;
       overflow: hidden;
     }
+    .sample-box { margin: 0 0 12px; }
+    .code-panel pre:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+    .table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .guide-box > summary {
       cursor: pointer;
       padding: 6px 10px;
@@ -602,7 +630,8 @@ function formatHtml(suiteResult) {
           <button id="btn-copy-batch-prompt" type="button" class="btn-toolbar btn-prompt">현재 필터 AI 프롬프트 복사 (0건)</button>
         </div>
       </div>
-      <div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
+      <div id="copy-status" class="visually-hidden" role="status" aria-live="polite"></div>
+      ${renderVisuallyHiddenSample(allIssues)}
       <div class="table-wrap">
         <table class="issues-table">
           <caption>필터링된 접근성 점검 이슈 상세 목록</caption>
@@ -686,14 +715,14 @@ function formatHtml(suiteResult) {
         if (!new RegExp('^https?://', 'i').test(s)) return esc(s);
         const safe = esc(s);
         return '<a class="url-link" href="' + safe + '" target="_blank" rel="noopener noreferrer" title="새 창 열림">'
-          + safe + '<span class="sr-only"> (새 창 열림)</span></a>';
+          + safe + '<span class="visually-hidden"> (새 창 열림)</span></a>';
       }
 
       function renderGuide(item) {
         const g = item.guide;
         if (!g || !g.after) {
           return '<div class="guide-fallback-actions">'
-            + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 에이전트 프롬프트 복사">AI 프롬프트 복사</button>'
+            + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 프롬프트 복사">AI 프롬프트 복사</button>'
             + '</div>';
         }
         let panels = '';
@@ -708,7 +737,7 @@ function formatHtml(suiteResult) {
           + '<span>수정 후 (권장 예시)</span>'
           + '<div class="code-actions">'
           + '<button type="button" class="btn-copy" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' 권장 예시 코드 복사">코드 복사</button>'
-          + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 에이전트 프롬프트 복사">AI 프롬프트 복사</button>'
+          + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 프롬프트 복사">AI 프롬프트 복사</button>'
           + '</div>'
           + '</div>'
           + '<pre><code>' + esc(g.after) + '</code></pre>'
@@ -878,6 +907,40 @@ function formatHtml(suiteResult) {
         }
       });
 
+      const sampleBtn = document.getElementById('btn-copy-sample');
+      if (sampleBtn) {
+        sampleBtn.addEventListener('click', async function () {
+          const copied = await copyCode(document.getElementById('visually-hidden-css').textContent);
+          sampleBtn.textContent = copied ? '복사됨 ✓' : '복사 실패';
+          sampleBtn.classList.toggle('copied', copied);
+          if (copyStatusEl) {
+            copyStatusEl.textContent = copied
+              ? 'visually-hidden CSS 코드가 클립보드에 복사되었습니다.'
+              : '클립보드 복사에 실패했습니다. 코드를 직접 선택해 복사해 주세요.';
+          }
+          setTimeout(function () {
+            sampleBtn.textContent = '코드 복사';
+            sampleBtn.classList.remove('copied');
+          }, 1800);
+        });
+      }
+
+      // Horizontally scrollable areas need focus so that they can be scrolled with the keyboard.
+      function updateScrollAreas() {
+        document.querySelectorAll('.table-wrap, .code-panel pre').forEach(function (area) {
+          if (area.scrollWidth > area.clientWidth) {
+            const caption = area.querySelector('caption');
+            area.setAttribute('tabindex', '0');
+            area.setAttribute('role', 'group');
+            area.setAttribute('aria-label', (caption ? caption.textContent : '예시 코드') + ' (가로 스크롤 영역)');
+          } else if (area !== document.activeElement) {
+            ['tabindex', 'role', 'aria-label'].forEach(function (name) { area.removeAttribute(name); });
+          }
+        });
+      }
+      window.addEventListener('resize', updateScrollAreas);
+      document.addEventListener('toggle', updateScrollAreas, true);
+
       function render() {
         const sev = sevEl.value;
         const aud = audEl.value;
@@ -903,6 +966,7 @@ function formatHtml(suiteResult) {
         if (filtered.length === 0) {
           tbody.innerHTML = '<tr><td class="empty-row" colspan="9">조건에 맞는 이슈가 없습니다.</td></tr>';
           updateToolbarState();
+          updateScrollAreas();
           return;
         }
         tbody.innerHTML = filtered.map((item) => {
@@ -924,6 +988,7 @@ function formatHtml(suiteResult) {
             + '</tr>';
         }).join('');
         updateToolbarState();
+        updateScrollAreas();
       }
 
       sevEl.addEventListener('change', render);

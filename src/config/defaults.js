@@ -37,6 +37,13 @@ const STANDARDS = Object.freeze({
   }),
 });
 
+// Heading order and simple-table scope are KWCAG certification checks, not WCAG failures by themselves.
+const WCAG_ONLY_STANDARDS = Object.freeze(['wcag21a', 'wcag22aa']);
+
+function isWcagOnlyStandard(standard) {
+  return WCAG_ONLY_STANDARDS.includes(standard);
+}
+
 const PROFILES = Object.freeze({
   quick: Object.freeze({
     id: 'quick',
@@ -110,7 +117,8 @@ const DEFAULT_RULES = Object.freeze({
   popupTriggers: [],
   externalUrlPatterns: [],
   externalTargetRules: [],
-  modifyUrlPatterns: [/modify|edit/i],
+  // Match "edit" only as a word (/edit, boardEdit.do), not inside words such as "credit" or "editorial".
+  modifyUrlPatterns: [/modify/i, /(?:^|[^A-Za-z])[Ee]dit(?![a-z])/, /[a-z0-9]Edit(?![a-z])/, /(?:^|[^A-Za-z])EDIT(?![A-Za-z])/],
   ignoreQueryParams: ['page', 'pageIndex', 'searchKeyword'],
   axeExclusions: [],
   headingExceptions: [],
@@ -157,6 +165,7 @@ function createDefaultConfig() {
 }
 
 module.exports = {
+  isWcagOnlyStandard,
   DEFAULT_VIEWPORTS,
   DEFAULT_CHECKS,
   STANDARDS,

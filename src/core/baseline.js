@@ -21,13 +21,20 @@ function normalizeMessageForFingerprint(message) {
     .trim();
 }
 
+// "line:12:5" shifts whenever unrelated markup is added above, so use the source extract instead.
+function stableSelector(issue) {
+  const selector = issue.selector || '';
+  if (!/^line:\d+(:\d+)?$/.test(selector)) return selector;
+  return normalizeMessageForFingerprint(issue.evidence?.extract);
+}
+
 function issueFingerprint(issue, { ignoreOrigin = true } = {}) {
   const parts = [
     issue.viewport || 'all',
     normalizeUrlPath(issue.url, ignoreOrigin),
     issue.auditor || '',
     issue.ruleId || '',
-    issue.selector || '',
+    stableSelector(issue),
     normalizeMessageForFingerprint(issue.message),
   ];
   return parts.join('|');

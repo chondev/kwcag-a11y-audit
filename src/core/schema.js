@@ -119,6 +119,7 @@ function createPageResult({
   const auditorEntries = Object.entries(auditorMeta || {}).filter(([key]) => !key.startsWith('_'));
   const okAuditors = auditorEntries.filter(([, meta]) => meta && meta.status === 'ok');
   const failedAuditors = auditorEntries.filter(([, meta]) => meta && meta.status === 'error');
+  const incompleteAuditors = okAuditors.filter(([, meta]) => (meta.incomplete || []).length > 0);
   const nonViewportSkipped = (skippedAuditors || []).filter(
     (s) => !String(s?.reason || '').startsWith('viewport-not-supported:')
   );
@@ -133,6 +134,12 @@ function createPageResult({
         .map(([id, meta]) => `${id}: ${meta.error || 'execution error'}`)
         .join('; ');
       problems.push(`Auditor execution error (${details})`);
+    }
+    if (incompleteAuditors.length > 0) {
+      const details = incompleteAuditors
+        .map(([id, meta]) => `${id}: ${meta.incomplete.join(', ')}`)
+        .join('; ');
+      problems.push(`Incomplete audit (${details})`);
     }
     if (nonViewportSkipped.length > 0) {
       const details = nonViewportSkipped

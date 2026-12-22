@@ -60,7 +60,7 @@ module.exports = {
     skipNavWidths: [1440, 1280, 768, 390],
     externalUrlPatterns: [],
     externalTargetRules: [],
-    modifyUrlPatterns: [/modify|edit/i],
+    modifyUrlPatterns: [/modify/i, /\/edit(?![a-z])/i],
     ignoreQueryParams: ['page', 'pageIndex', 'searchKeyword'],
     axeExclusions: [],
     headingExceptions: [],
