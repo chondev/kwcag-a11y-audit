@@ -55,6 +55,11 @@ async function startSite() {
           <button id="confirm" onclick="out.textContent=confirm('진행할까요?')?'승인':'취소'">확인창</button>
           <a id="external" href="http://external.invalid/">외부</a><p id="out"></p>`));
       }
+      if (route === 'GET /error-page') {
+        return html(page('에러 페이지', `<p>점검중입니다.</p><script>
+          fetch('/log', { method: 'POST' }).catch(() => {});
+          fetch('http://analytics.invalid/g/collect?v=2', { method: 'POST', mode: 'no-cors' }).catch(() => {});</script>`));
+      }
       if (route === 'POST /moved') return html('', 307, { Location: '/submit' });
       if (route === 'POST /away') return html('', 302, { Location: 'http://external.invalid/' });
       if (route === 'POST /saved') return html('', 302, { Location: '/done', 'Set-Cookie': 'saved=1; Path=/' });
@@ -219,6 +224,21 @@ describe('scenario audit', { concurrency: 3 }, () => {
       ));
       assert.equal(result.executionStatus, 'COMPLETED', result.pages[0].error);
       assert.deepEqual(site.paths(), ['/saved']);
+    });
+  });
+
+  it('rejects an error page served at the expected path and names the host of blocked external requests', async () => {
+    await withSite(async (site) => {
+      const result = await run(site, [
+        { goto: '/error-page' },
+        { audit: 'end', expect: { path: '/error-page', selector: '#apply-form' } },
+      ]);
+      assert.equal(result.executionStatus, 'FAILED');
+      const { error } = result.pages[0];
+      assert.match(error, /#apply-form/);
+      assert.match(error, /Blocked write request\(s\): POST \/log\./);
+      assert.match(error, /to other hosts, often unrelated: POST analytics\.invalid\/g\/collect\./);
+      assert.deepEqual(site.paths(), []);
     });
   });
 

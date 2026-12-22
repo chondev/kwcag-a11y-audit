@@ -154,7 +154,7 @@ A11Y_USER_NAME='테스트계정' npx kwcag-audit --config a11y.config.js --scena
 | `post` | `{ url, data }`를 폼으로 전송해 화면 이동. 먼저 대상 사이트 화면이 열려 있어야 함 |
 | `fill` / `select` | `{ '선택자': 값 }` 입력 / 선택 |
 | `check` / `click` | 선택자를 체크 / 클릭 |
-| `audit` | 현재 화면 점검. 도착을 확인할 `expect`(`selector`, `text`, `path`) 필수. 마지막 단계는 `audit`이어야 함 |
+| `audit` | 현재 화면 점검. 도착을 확인할 `expect` 필수: `selector`나 `text` 중 하나 이상(`path`는 추가 조건). 에러 화면이 같은 주소에서 200으로 열릴 수 있으므로 **그 화면에만 있는** 요소나 문구를 적으세요. 마지막 단계는 `audit`이어야 함 |
 
 **안전장치**
 

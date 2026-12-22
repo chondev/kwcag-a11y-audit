@@ -32,6 +32,7 @@ describe('scenario config', () => {
       [scenario([{ request: { method: 'GET', url: '/a', data: { a: 1 } } }]), /cannot have a body/],
       [scenario([{ audit: 'x' }]), /expect must be an object/],
       [scenario([{ audit: 'x', expect: {} }]), /at least one of/],
+      [scenario([{ audit: 'x', expect: { path: '/a' } }]), /needs a selector or text/],
       [scenario([audit]), /audit ids must be unique/],
       [[{ id: 'apply', steps: [audit, { click: '#a' }] }], /last step must be an audit/],
       [[...scenario([]), ...scenario([])], /more than once/],

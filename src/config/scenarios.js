@@ -85,6 +85,10 @@ function validateStep(step, where) {
     if (values.length === 0 || !values.every(isText)) {
       throw new Error(`${where}.expect needs at least one of: selector, text, path.`);
     }
+    // Servers often answer with an error page at the same address and status 200.
+    if (step.expect.selector === undefined && step.expect.text === undefined) {
+      throw new Error(`${where}.expect needs a selector or text: a path alone also matches an error page.`);
+    }
   }
   if (action === 'check' && !(Array.isArray(input) ? input.length > 0 && input.every(isText) : isText(input))) {
     throw new Error(`${at} must be a selector or a list of selectors.`);

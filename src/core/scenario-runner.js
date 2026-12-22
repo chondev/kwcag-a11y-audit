@@ -17,6 +17,19 @@ const pathOf = (url) => {
   }
 };
 
+/** Lists blocked writes to other hosts (often analytics) apart from those to the audited site. */
+function describeBlocked(guard, origin) {
+  const own = new Set();
+  const external = new Set();
+  for (const { method, url } of guard ? guard.stats.blockedRequests : []) {
+    const target = new URL(url);
+    if (target.origin === origin) own.add(`${method} ${target.pathname}`);
+    else external.add(`${method} ${target.host}${target.pathname}`);
+  }
+  return (own.size > 0 ? ` Blocked write request(s): ${[...own].join(', ')}.` : '')
+    + (external.size > 0 ? ` Blocked write request(s) to other hosts, often unrelated: ${[...external].join(', ')}.` : '');
+}
+
 /** Waits for a navigation started by the last action, including slow form responses. */
 async function settle(page, tracker, options) {
   await page.waitForTimeout(ACTION_SETTLE_MS);
@@ -265,9 +278,7 @@ async function runScenario({
   } catch (error) {
     const failed = index < 0 ? null : steps[index];
     const label = failed ? `Step ${index + 1} (${describeStep(failed)})` : 'Scenario setup';
-    const blocked = guard ? guard.stats.blockedRequests.map((r) => `${r.method} ${pathOf(r.url)}`) : [];
-    const hint = blocked.length > 0 ? ` Blocked write request(s): ${[...new Set(blocked)].join(', ')}` : '';
-    const reason = `${label} failed: ${errorText(error)}${hint}`;
+    const reason = `${label} failed: ${errorText(error)}${describeBlocked(guard, scenario.origin)}`;
     const currentUrl = session && !session.page.isClosed() && /^https?:/.test(session.page.url())
       ? session.page.url()
       : scenario.baseUrl;
