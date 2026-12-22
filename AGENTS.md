@@ -35,3 +35,4 @@
 - 버그·오탐 수정이나 새 기능 추가 시 해당 동작을 고정하는 단위 또는 통합 회귀 테스트를 함께 추가합니다.
 - 커밋 메시지는 짧은 명령형 Conventional Commits(`feat:`, `fix:`, `docs:`, `chore:`)를 사용합니다.
 - 버전 릴리스 시 `package.json`, `package-lock.json`, `CHANGELOG.md`를 함께 갱신하고 annotated tag(`vX.Y.Z`)를 사용합니다.
+- `vX.Y.Z` 태그를 푸시하면 `.github/workflows/publish.yml`이 테스트 후 npm에 **자동 공개**합니다. 공개한 버전은 되돌리거나 같은 번호로 다시 올릴 수 없으므로, `main`의 CI 통과를 확인한 뒤 태그를 푸시합니다. npm 설정이 파일 이름을 참조하므로 워크플로 파일 이름을 바꾸지 않습니다.
