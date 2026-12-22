@@ -2,6 +2,16 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
+## [Unreleased]
+
+### Added
+- **다단계 시나리오 점검 (`--scenario`)**: 본인인증·신청서 작성처럼 주소만으로 열 수 없는 화면을 설정 파일의 `scenarios` 단계로 이동하며 내장 점검기로 점검
+  - 로컬 또는 `allowedHosts`에 적은 호스트에서만 실행하고, 단계별 `allow`에 적은 쓰기 요청만 정해진 횟수까지 허용. 실패 시 재시도 없이 중단
+  - `{ env: '이름' }`으로 받은 값과 주민등록번호 형식을 리포트·로그에서 가림
+  - `--dry-run`으로 요청을 보내지 않고 단계와 허용한 쓰기 요청을 미리 확인
+- 페이지 결과에 선택 항목 `scenario`(`id`, `step`, `name`) 추가
+- HTML 리포트의 점검 페이지 목록에 오류 사유 표시
+
 ## [0.3.0] - 2026-12-22
 
 ### Fixed

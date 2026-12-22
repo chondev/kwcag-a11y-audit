@@ -202,7 +202,8 @@ function formatMarkdown(suiteResult) {
   } else {
     let pageSeq = 1;
     for (const page of pages) {
-      lines.push(`### [${formatViewport(page.viewport)}] ${page.url}`, '');
+      const scenarioLabel = page.scenario ? `${escapeCell(page.scenario.name)}: ` : '';
+      lines.push(`### [${formatViewport(page.viewport)}] ${scenarioLabel}${page.url}`, '');
       lines.push(
         `- **상태**: ${page.status === 'ok' ? '정상' : '오류'} | **HTTP**: ${page.httpStatus ?? '-'} | **제목**: ${escapeCell(page.title || '-')} | **소요 시간**: ${page.elapsedMs ?? 0} ms`
       );

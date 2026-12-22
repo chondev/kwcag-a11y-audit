@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const pkg = require('../package.json');
 const { loadConfig } = require('../src/config/load-config');
+const { formatScenarioPlan } = require('../src/config/scenarios');
 const { runSuite } = require('../src/core/page-runner');
 const { shouldFail } = require('../src/core/schema');
 const { shouldFailOnDiff } = require('../src/core/baseline');
@@ -25,6 +26,8 @@ Usage:
 
 Options:
   -c, --config <path>          Path to a11y.config.(js|json)
+  --scenario <id>              Run only this multi-step scenario from the config (repeatable)
+  --dry-run                    With --scenario: print steps and allowed writes without running
   --sitemap <url-or-path>      Load target URLs from sitemap.xml (HTTP URL or local file)
   --max-urls <n>               Maximum number of URLs to load from sitemap
   --baseline <path>            Compare against previous JSON report (fail only on new issues)
@@ -194,6 +197,8 @@ function parseCliArgs(argv = process.argv.slice(2)) {
     strict: true,
     options: {
       config: { type: 'string', short: 'c' },
+      scenario: { type: 'string', multiple: true },
+      'dry-run': { type: 'boolean', default: false },
       sitemap: { type: 'string' },
       'max-urls': { type: 'string' },
       baseline: { type: 'string' },
@@ -219,7 +224,11 @@ function parseCliArgs(argv = process.argv.slice(2)) {
     },
   });
 
+  if (values.scenario && !values.config && !values.help) throw new Error('--scenario requires --config <path>.');
+  if (values['dry-run'] && !values.scenario) throw new Error('--dry-run requires --scenario <id>.');
+
   const cliOptions = {
+    scenario: values.scenario,
     urls: positionals.length > 0 ? positionals : undefined,
     sitemap: values.sitemap,
     maxUrls: values['max-urls'] ? Number(values['max-urls']) : undefined,
@@ -261,6 +270,7 @@ function parseCliArgs(argv = process.argv.slice(2)) {
     help: values.help,
     version: values.version,
     quiet: values.quiet,
+    dryRun: values['dry-run'],
     configPath: values.config || null,
     cliOptions,
   };
@@ -365,15 +375,27 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
       configPath: parsed.configPath,
       cliOptions: parsed.cliOptions,
     });
-    if (!config.urls || config.urls.length === 0) {
-      throw new Error('No target URLs provided. Pass a URL or --config <path>.');
+    if (config.selectedScenarios.length === 0 && (!config.urls || config.urls.length === 0)) {
+      throw new Error(
+        config.scenarios.length > 0
+          ? `No target URLs provided. Run a scenario with --scenario <id>: ${config.scenarios.map((s) => s.id).join(', ')}`
+          : 'No target URLs provided. Pass a URL or --config <path>.'
+      );
     }
   } catch (error) {
     io.stderr.write(`Config error: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
 
+  if (parsed.dryRun) {
+    io.stdout.write(`${formatScenarioPlan(config.selectedScenarios)}\n`);
+    return 0;
+  }
+
   const log = parsed.quiet ? () => {} : (msg) => io.stdout.write(`${msg}\n`);
+  if (config.scenarios.length > 0 && config.selectedScenarios.length === 0) {
+    log(`Scenarios not run (use --scenario <id>): ${config.scenarios.map((s) => s.id).join(', ')}`);
+  }
 
   let suiteResult;
   try {

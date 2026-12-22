@@ -37,6 +37,8 @@ function issueFingerprint(issue, { ignoreOrigin = true } = {}) {
     stableSelector(issue),
     normalizeMessageForFingerprint(issue.message),
   ];
+  // Several scenario steps can share one URL. Other results keep the original fingerprint.
+  if (issue.scenario) parts.push(`${issue.scenario.id}/${issue.scenario.step}`);
   return parts.join('|');
 }
 
@@ -48,6 +50,7 @@ function extractIssuesFromSuite(suiteResult) {
       list.push({
         viewport: page.viewport,
         url: page.url,
+        ...(page.scenario ? { scenario: page.scenario } : {}),
         ...issue,
       });
     }

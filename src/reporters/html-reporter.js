@@ -33,6 +33,7 @@ function collectAllIssues(suiteResult) {
         no: seq++,
         scope: 'page',
         url: issue.url || page.url,
+        ...(page.scenario ? { scenario: page.scenario.name } : {}),
         viewport: issue.viewport || page.viewport,
         severity: issue.severity,
         auditor: issue.auditor,
@@ -188,9 +189,9 @@ function formatHtml(suiteResult) {
     .map((p) => (
       `<tr>`
       + `<td>${escapeHtml(formatViewport(p.viewport))}</td>`
-      + `<td>${renderUrlHtml(p.url)}</td>`
+      + `<td>${p.scenario ? `${escapeHtml(p.scenario.name)}<br>` : ''}${renderUrlHtml(p.url)}</td>`
       + `<td>${escapeHtml(p.title || '-')}</td>`
-      + `<td><span class="badge badge-${p.status === 'ok' ? 'ok' : 'defect'}">${p.status === 'ok' ? '정상' : '오류'}</span></td>`
+      + `<td><span class="badge badge-${p.status === 'ok' ? 'ok' : 'defect'}">${p.status === 'ok' ? '정상' : '오류'}</span>${p.error ? `<br>${escapeHtml(p.error)}` : ''}</td>`
       + `<td class="num">${p.counts?.defect ?? 0}</td>`
       + `<td class="num">${p.counts?.review ?? 0}</td>`
       + `<td class="num">${p.counts?.info ?? 0}</td>`
@@ -955,7 +956,7 @@ function formatHtml(suiteResult) {
             if (new RegExp('^#[0-9]+$').test(q)) {
               if (('#' + item.no) !== q) return false;
             } else {
-              const hay = ['#' + item.no, item.url, item.ruleId, item.selector, item.message, (item.kwcag || []).join(' ')].join(' ').toLowerCase();
+              const hay = ['#' + item.no, item.scenario || '', item.url, item.ruleId, item.selector, item.message, (item.kwcag || []).join(' ')].join(' ').toLowerCase();
               if (!hay.includes(q)) return false;
             }
           }
@@ -971,7 +972,7 @@ function formatHtml(suiteResult) {
         }
         tbody.innerHTML = filtered.map((item) => {
           const kw = (item.kwcag || []).map((c) => '<code>' + esc(c) + '</code>').join(' ') || '-';
-          const target = '<div class="msg-wrap"><div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '') + '</div>';
+          const target = '<div class="msg-wrap">' + (item.scenario ? '<div>' + esc(item.scenario) + '</div>' : '') + '<div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '') + '</div>';
           const label = sevLabels[item.severity] || item.severity;
           const content = '<div class="msg-wrap"><div>' + esc(item.message) + '</div>' + renderGuide(item) + '</div>';
           const checkedAttr = selectedNos.has(String(item.no)) ? ' checked' : '';

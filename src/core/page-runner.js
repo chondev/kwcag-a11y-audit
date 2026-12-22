@@ -5,11 +5,15 @@ const { authenticate, detectLoggedOut } = require('../auth');
 const {
   isBrowserCrashedError,
   launchBrowserSession,
+  trackMainDocument,
   installReadOnlyGuard,
   enableFormSubmitGuard,
   disableFormSubmitGuard,
 } = require('./browser');
 const { createPageResult, createSuiteResult } = require('./schema');
+const { runScenario } = require('./scenario-runner');
+const { createRedactor } = require('./redact');
+const { resolveSecrets } = require('../config/scenarios');
 const { loadBaselineFile, compareWithBaseline } = require('./baseline');
 const { resolveAuditors, listAuditors, supportsViewport } = require('../auditors');
 const pkg = require('../../package.json');
@@ -87,6 +91,7 @@ async function auditPage({
   auditors = [],
   preflight = {},
   baseViewport = null,
+  scenario = null,
 }) {
   const started = Date.now();
   const title = await page.title().catch(() => null);
@@ -204,6 +209,7 @@ async function auditPage({
     auditorMeta,
     skippedAuditors,
     elapsedMs: Date.now() - started,
+    scenario,
   });
 
   return {
@@ -461,24 +467,9 @@ async function runViewport({
             entry,
             config,
           };
-          let hookDocResponse = null;
-          let hookDocNavigated = false;
-          const onHookResponse = (res) => {
-            try {
-              if (res.request().isNavigationRequest() && res.frame() === session.page.mainFrame()) {
-                hookDocNavigated = true;
-                hookDocResponse = res;
-              }
-            } catch (_) {
-              // ignore detached frame or request
-            }
-          };
-
           const hasBeforeHook = typeof config.beforeAudit === 'function' || typeof entry.beforeAudit === 'function';
+          const hookDocument = hasBeforeHook ? trackMainDocument(session.page) : null;
           let ranBeforeHook = false;
-          if (hasBeforeHook) {
-            session.page.on('response', onHookResponse);
-          }
           try {
             if (typeof config.beforeAudit === 'function') {
               await config.beforeAudit(session.page, hookContext);
@@ -493,18 +484,17 @@ async function runViewport({
               await session.page.waitForLoadState('networkidle', { timeout: settleMs }).catch(() => {});
             }
           } finally {
-            if (hasBeforeHook) {
-              session.page.off('response', onHookResponse);
-            }
+            hookDocument?.stop();
           }
 
           let auditResponse = nav.response;
           let auditHttpStatus = nav.httpStatus;
           let auditRawHtml = nav.rawHtml;
-          if (hookDocNavigated) {
-            auditResponse = hookDocResponse || null;
-            auditHttpStatus = hookDocResponse ? hookDocResponse.status() : nav.httpStatus;
-            auditRawHtml = hookDocResponse ? await hookDocResponse.text().catch(() => null) : null;
+          if (hookDocument?.hasNavigated()) {
+            const latest = await hookDocument.current();
+            auditResponse = latest.response || nav.response;
+            auditHttpStatus = auditResponse ? auditResponse.status() : nav.httpStatus;
+            auditRawHtml = latest.response ? latest.rawHtml : nav.rawHtml;
             rememberDocument(documentCache, auditResponse, auditRawHtml);
           }
 
@@ -600,7 +590,12 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
       cwd: runtimeOptions.cwd || process.cwd(),
     });
 
-  if (!config.urls || config.urls.length === 0) {
+  const scenarios = config.selectedScenarios || [];
+  // Checked before any browser starts, so a missing value never reaches the target site.
+  const secrets = resolveSecrets(scenarios);
+  const redactor = scenarios.length > 0 ? createRedactor(Object.values(secrets)) : null;
+
+  if (scenarios.length === 0 && (!config.urls || config.urls.length === 0)) {
     throw new Error('No target URLs provided. Pass a URL argument or configure "urls".');
   }
 
@@ -621,7 +616,32 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
   const allAuditorData = [];
   let totalRecoveries = 0;
 
-  const viewportEntries = Object.entries(config.viewports);
+  for (const scenario of scenarios) {
+    for (const viewportName of scenario.viewports) {
+      const result = await runScenario({
+        scenario,
+        viewportName,
+        viewportConfig: config.viewports[viewportName],
+        config,
+        secrets,
+        auditors,
+        preflight,
+        auditPage,
+        onProgress: runtimeOptions.onProgress
+          ? (progress) => runtimeOptions.onProgress(redactor.deep(progress))
+          : null,
+      });
+      allPages.push(...result.pages);
+      allAuditorData.push(...result.auditorDataByPage);
+    }
+  }
+
+  const viewportEntries = scenarios.length > 0
+    ? []
+    : Object.entries(config.viewports);
+  const viewportNames = scenarios.length > 0
+    ? [...new Set(scenarios.flatMap((s) => s.viewports))]
+    : viewportEntries.map(([name]) => name);
   for (const [viewportName, viewportConfig] of viewportEntries) {
     const vpResult = await runViewport({
       viewportName,
@@ -654,7 +674,7 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
     }
   }
 
-  const suiteResult = createSuiteResult({
+  const rawSuiteResult = createSuiteResult({
     meta: {
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -662,7 +682,7 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
       toolVersion: pkg.version,
       standard: config.standard || 'kwcag22',
       profile: config.profile || 'standard',
-      viewports: viewportEntries.map(([name]) => name),
+      viewports: viewportNames,
       checks: config.checks,
       recoveries: totalRecoveries,
     },
@@ -670,6 +690,13 @@ async function runSuite(configOrInput = {}, runtimeOptions = {}) {
     pages: allPages,
     suiteIssues,
   });
+  const suiteResult = redactor
+    ? {
+      ...rawSuiteResult,
+      pages: redactor.deep(rawSuiteResult.pages),
+      suiteIssues: redactor.deep(rawSuiteResult.suiteIssues),
+    }
+    : rawSuiteResult;
 
   if (runtimeOptions.baseline && typeof runtimeOptions.baseline === 'object') {
     suiteResult.baselineDiff = compareWithBaseline(suiteResult, runtimeOptions.baseline);

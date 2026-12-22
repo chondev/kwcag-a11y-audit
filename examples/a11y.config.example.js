@@ -53,6 +53,23 @@ module.exports = {
     // async login(page, context) { ... },
     // isLoggedOut(url, html) { return /\/login/i.test(url); },
   },
+  // Multi-step pages. Runs only with: kwcag-audit --config <this file> --scenario apply
+  scenarios: [
+    {
+      id: 'apply',
+      name: '신청서 작성',
+      allowedHosts: [], // Exact host names; localhost is always allowed.
+      viewports: ['desktop'],
+      steps: [
+        { request: { method: 'POST', url: '/verify', data: { name: { env: 'A11Y_USER_NAME' } } } },
+        { goto: '/apply' },
+        { audit: 'select', name: '1단계 선택', expect: { selector: '#apply-list' } },
+        { check: '#agree' },
+        { click: '#next', allow: [{ method: 'POST', path: '/apply/form', max: 1 }] },
+        { audit: 'form', name: '2단계 작성', expect: { selector: '#apply-form' } },
+      ],
+    },
+  ],
   rules: {
     mobileTargetMinPx: 24,
     desktopTargetDiagonalMinPx: 22.68,

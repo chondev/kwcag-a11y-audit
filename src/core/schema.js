@@ -100,6 +100,7 @@ function createPageResult({
   skippedAuditors = [],
   error = null,
   elapsedMs = 0,
+  scenario = null,
 }) {
   const normalizedIssues = issues.map((issue) =>
     createIssue({
@@ -166,6 +167,7 @@ function createPageResult({
     url: String(url),
     viewport: String(viewport),
     phase,
+    ...(scenario ? { scenario } : {}),
     title: title != null ? String(title) : null,
     httpStatus: typeof httpStatus === 'number' ? httpStatus : null,
     status: derivedStatus,

@@ -51,15 +51,123 @@ function matchesAllowPattern(url, patterns = []) {
   return false;
 }
 
-async function installReadOnlyGuard(page, { mode = 'strict', allowPostUrlPatterns = [] } = {}) {
+/** Follows the latest main-frame document so that its original source stays available. */
+function trackMainDocument(page) {
+  let current = { response: null, rawHtml: Promise.resolve(null) };
+  let navigated = false;
+  let pending = null;
+
+  const isMainNavigation = (request) => {
+    try {
+      return request.isNavigationRequest() && request.frame() === page.mainFrame();
+    } catch (_) {
+      return false; // detached frame or request
+    }
+  };
+  const handlers = {
+    request: (request) => { if (isMainNavigation(request)) pending = request; },
+    requestfailed: (request) => { if (request === pending) pending = null; },
+    framenavigated: (frame) => { if (frame === page.mainFrame()) pending = null; },
+    response: (response) => {
+      if (!isMainNavigation(response.request())) return;
+      navigated = true;
+      // 204 responses and downloads keep the current document and never commit.
+      if (response.status() === 204 || /attachment/i.test(response.headers()['content-disposition'] || '')) {
+        pending = null;
+        return;
+      }
+      current = { response, rawHtml: response.text().catch(() => null) };
+    },
+  };
+  for (const [event, handler] of Object.entries(handlers)) page.on(event, handler);
+
+  return {
+    hasNavigated: () => navigated,
+    isNavigating: () => pending !== null,
+    async current() {
+      const { response, rawHtml } = current;
+      return { response, rawHtml: await rawHtml };
+    },
+    stop() {
+      for (const [event, handler] of Object.entries(handlers)) page.off(event, handler);
+    },
+  };
+}
+
+function isMainFrameNavigation(request) {
+  if (!request.isNavigationRequest()) return false;
+  try {
+    return request.frame().parentFrame() === null;
+  } catch (_) {
+    return true; // a popup's first request has no frame yet
+  }
+}
+
+/**
+ * Sends a granted write without following its redirect. Redirected requests skip routing,
+ * so a 307/308 (which repeats the write) or a redirect to another host is refused here.
+ */
+async function forwardGrantedWrite(route, { isNavigationAllowed, timeoutMs }) {
+  const request = route.request();
+  let response;
+  try {
+    response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: timeoutMs });
+  } catch (error) {
+    await route.abort('failed').catch(() => {});
+    return `${request.method()} ${request.url()} failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  const status = response.status();
+  const location = response.headers().location;
+  if (status >= 300 && status < 400 && location) {
+    const target = new URL(location, request.url()).toString();
+    if (status === 307 || status === 308 || !isNavigationAllowed(target)) {
+      await route.abort('blockedbyclient');
+      return `Refused HTTP ${status} redirect of a write request to ${target}`;
+    }
+  }
+  await route.fulfill({ response });
+  return null;
+}
+
+async function installReadOnlyGuard(page, {
+  mode = 'strict',
+  allowPostUrlPatterns = [],
+  isNavigationAllowed = null,
+  timeoutMs = 30000,
+} = {}) {
   const stats = {
     mode,
     blockedRequests: [],
+  };
+  // Grants let a scenario step send specific writes a limited number of times.
+  let grants = [];
+  let violation = null;
+  const grantApi = {
+    openGrants(list) {
+      grants = list.map((grant) => ({ ...grant, left: grant.max }));
+    },
+    closeGrants() {
+      grants = [];
+    },
+    takeViolation() {
+      const found = violation;
+      violation = null;
+      return found;
+    },
+  };
+  const useGrant = (method, url) => {
+    if (grants.length === 0) return false;
+    const { origin, pathname } = new URL(url);
+    const grant = grants.find((g) => g.left > 0 && g.method === method && g.origin === origin && g.path === pathname);
+    if (!grant) return false;
+    grant.left -= 1;
+    return true;
   };
 
   if (mode === 'off') {
     return {
       stats,
+      ...grantApi,
       async disable() {},
     };
   }
@@ -69,12 +177,29 @@ async function installReadOnlyGuard(page, { mode = 'strict', allowPostUrlPattern
     const method = request.method().toUpperCase();
     const url = request.url();
 
+    if (isNavigationAllowed && isMainFrameNavigation(request) && !isNavigationAllowed(url)) {
+      violation = `Blocked navigation to a host that is not allowed: ${url}`;
+      await route.abort('blockedbyclient');
+      return;
+    }
+
     if (mode === 'strict' && MUTATING_METHODS.has(method)) {
+      if (useGrant(method, url)) {
+        const problem = await forwardGrantedWrite(route, {
+          isNavigationAllowed: isNavigationAllowed || (() => true),
+          timeoutMs,
+        });
+        if (problem) violation = problem;
+        return;
+      }
       if (method === 'POST' && matchesAllowPattern(url, allowPostUrlPatterns)) {
         await route.continue();
         return;
       }
       stats.blockedRequests.push({ method, url, resourceType: request.resourceType() });
+      if (isNavigationAllowed && isMainFrameNavigation(request)) {
+        violation = `Blocked a write request that this step does not allow: ${method} ${url}`;
+      }
       await route.abort('blockedbyclient');
       return;
     }
@@ -95,6 +220,7 @@ async function installReadOnlyGuard(page, { mode = 'strict', allowPostUrlPattern
   let active = true;
   return {
     stats,
+    ...grantApi,
     async disable() {
       if (!active) return;
       active = false;
@@ -188,6 +314,7 @@ async function launchBrowserSession({ viewportConfig = {}, auth = {}, headless =
 module.exports = {
   isBrowserCrashedError,
   resolveViewportContextOptions,
+  trackMainDocument,
   installReadOnlyGuard,
   enableFormSubmitGuard,
   disableFormSubmitGuard,

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createDefaultConfig, STANDARDS, PROFILES } = require('./defaults');
 const { loadSitemapUrls } = require('./sitemap');
+const { validateScenarios, selectScenarios } = require('./scenarios');
 
 const VALID_FAIL_ON = new Set(['defect', 'review', 'none']);
 const VALID_READ_ONLY_GUARDS = new Set(['strict', 'navigation-only', 'off']);
@@ -378,7 +379,14 @@ async function loadConfig({
     isSingleUrlMode
   );
 
-  const rawUrls = cliUrls ?? overrides.urls ?? fileConfig.urls ?? defaults.urls;
+  const scenarios = validateScenarios(overrides.scenarios ?? fileConfig.scenarios ?? []);
+  const scenarioIds = [].concat(cliOptions.scenario ?? overrides.scenario ?? []);
+  const isScenarioMode = scenarioIds.length > 0;
+  if (isScenarioMode && (cliUrls || cliOptions.sitemap)) {
+    throw new Error('--scenario cannot be combined with target URLs or --sitemap.');
+  }
+
+  const rawUrls = isScenarioMode ? [] : cliUrls ?? overrides.urls ?? fileConfig.urls ?? defaults.urls;
   const maxUrls = cliOptions.maxUrls ?? overrides.maxUrls;
   const { urls, skipLoginDirective } = await resolveUrls(rawUrls, {
     baseUrl,
@@ -386,7 +394,7 @@ async function loadConfig({
     maxUrls,
   });
 
-  if (sitemapInput) {
+  if (sitemapInput && !isScenarioMode) {
     const smUrls = await loadSitemapUrls(sitemapInput, {
       baseDir: cliOptions.sitemap ? cwd : configDir,
       timeoutMs: options.timeoutMs,
@@ -411,6 +419,7 @@ async function loadConfig({
   const merged = {
     baseUrl,
     urls,
+    scenarios,
     sitemap: sitemapInput,
     plugins,
     beforeAudit,
@@ -431,6 +440,14 @@ async function loadConfig({
   };
 
   validateConfig(merged);
+  merged.selectedScenarios = isScenarioMode
+    ? selectScenarios(scenarios, scenarioIds, {
+      baseUrl,
+      readOnlyGuard: options.readOnlyGuard,
+      viewports,
+      forceViewports: Boolean(cliOptions.mobile || cliOptions.desktop || cliOptions.allViewports),
+    })
+    : [];
   return merged;
 }
 

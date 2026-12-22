@@ -108,7 +108,60 @@ npx kwcag-audit ui --port 3100 --out ./a11y-results --open
 
 - 기본 호스트는 `127.0.0.1`(로컬 전용)이며, 동시 1건 실행 제한·선언형 사전 동작(`click`/`wait`)·출력 폴더 경로 이탈 차단으로 안전하게 동작합니다.
 
-### 2-3. 검증 수준(`--standard`) 및 점검 강도 프리셋(`--profile`)
+### 2-3. 다단계 시나리오 점검 (`--scenario`)
+
+본인인증·신청서 작성처럼 **주소만으로 열 수 없는 화면**은 설정 파일에 단계를 적어 점검합니다. 모든 단계가 한 세션에서 이어지고, `audit` 단계마다 내장 점검기가 실행됩니다.
+
+```js
+// a11y.config.js
+module.exports = {
+  baseUrl: 'http://localhost:8080',
+  scenarios: [{
+    id: 'apply',
+    name: '신청서 작성',
+    allowedHosts: [],       // 로컬이 아니면 정확한 호스트명을 적어야 실행 (예: ['dev.example.com'])
+    viewports: ['desktop'], // 기본값. 화면 크기마다 처음부터 다시 실행
+    steps: [
+      { request: { method: 'POST', url: '/verify', data: { name: { env: 'A11Y_USER_NAME' } } } },
+      { goto: '/apply' },
+      { audit: 'select', name: '1단계 선택', expect: { selector: '#apply-list' } },
+      { check: '#agree' },
+      { click: '#next', allow: [{ method: 'POST', path: '/apply/form' }] },
+      { audit: 'form', name: '2단계 작성', expect: { selector: '#apply-form' } },
+    ],
+  }],
+};
+```
+
+```bash
+# 실행 전 확인: 단계, 허용한 쓰기 요청, 필요한 환경 변수 이름만 출력 (요청을 보내지 않음)
+npx kwcag-audit --config a11y.config.js --scenario apply --dry-run
+
+A11Y_USER_NAME='테스트계정' npx kwcag-audit --config a11y.config.js --scenario apply
+```
+
+| 단계 | 설명 |
+|---|---|
+| `goto` | 주소로 이동 |
+| `request` | 화면 이동 없이 요청 전송(세션 준비용). `method`, `url`, `data`(폼) 또는 `json`, `headers`, `expectText`. 2xx가 아니면 실패 |
+| `post` | `{ url, data }`를 폼으로 전송해 화면 이동. 먼저 대상 사이트 화면이 열려 있어야 함 |
+| `fill` / `select` | `{ '선택자': 값 }` 입력 / 선택 |
+| `check` / `click` | 선택자를 체크 / 클릭 |
+| `audit` | 현재 화면 점검. 도착을 확인할 `expect`(`selector`, `text`, `path`) 필수. 마지막 단계는 `audit`이어야 함 |
+
+**안전장치**
+
+- `--scenario`로 지정할 때만 실행하며, 이때 `urls`·`sitemap`은 점검하지 않습니다. 로컬 또는 `allowedHosts`에 적은 호스트가 아니면 시작하지 않습니다.
+- 쓰기 요청은 모두 차단하고, 해당 단계의 `allow`에 적은 메서드·정확한 경로만 `max`회(기본 1)까지 보냅니다. `request`·`post`는 자기 요청 1회만 보냅니다. `options.allowPostUrlPatterns`는 적용하지 않습니다.
+- 307/308 리다이렉트로 쓰기 요청이 반복되거나 다른 호스트로 이동하면 중단합니다. 확인창은 `dialog: 'accept'`를 적은 단계에서만 승인합니다.
+- 실패하면 재시도 없이 중단하고, 남은 화면은 오류로 기록합니다(종료 코드 1).
+- 개인정보는 `{ env: '이름' }`으로만 넣으세요. 이 값과 주민등록번호 형식은 리포트와 로그에서 `***`로 가립니다.
+
+> **주의:** GET 요청만으로 데이터를 바꾸는 사이트, 허용한 요청이 서버에서 일으키는 변경, WebSocket 전송은 막지 못합니다. **최종 제출·결제 경로는 `allow`에 넣지 마세요.** 서버가 화면에 보여 주는 다른 개인정보(주소 등)는 리포트에 남을 수 있으므로 **테스트 계정**을 쓰고 `a11y-results/`를 공개하지 마세요. 실제 사이트용 설정은 Git에서 제외되는 `a11y.config.local.js` 이름을 권장합니다.
+>
+> 공통 `beforeAudit`/`afterAudit` 훅과 `expandTabs`는 시나리오에 적용하지 않으며, 클릭으로 열린 새 창은 점검하지 않습니다. 로컬 웹 UI에서는 아직 실행할 수 없습니다.
+
+### 2-4. 검증 수준(`--standard`) 및 점검 강도 프리셋(`--profile`)
 
 CLI 옵션, `a11y.config.js`, 로컬 웹 UI 모두 동일한 규격 수준과 강도 프리셋을 지원하며, 선택한 기준은 JSON·Markdown·HTML 리포트 상단에 함께 기록됩니다.
 
@@ -211,6 +264,8 @@ Usage:
 
 Options:
   -c, --config <path>          설정 파일 경로 (.js | .json)
+  --scenario <id>              설정 파일의 다단계 시나리오만 실행 (여러 번 지정 가능)
+  --dry-run                    --scenario와 함께: 실행하지 않고 단계와 허용한 쓰기 요청만 출력
   --sitemap <url-or-path>      sitemap.xml URL 또는 로컬 XML 경로에서 대상 URL 로드
   --max-urls <n>               sitemap에서 수집할 최대 URL 수
   --baseline <path>            이전 JSON 리포트 경로 (신규 결함 기준 CI 게이트 및 diff)

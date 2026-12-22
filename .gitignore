@@ -3,6 +3,7 @@ a11y-results/
 .env
 .env.*
 .auth/
+a11y.config.local.*
 *.log
 npm-debug.log*
 .DS_Store
