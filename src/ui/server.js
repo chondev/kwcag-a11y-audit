@@ -6,6 +6,7 @@ const path = require('node:path');
 const pkg = require('../../package.json');
 const { listAuditors } = require('../auditors');
 const { DEFAULT_CHECKS, STANDARDS, PROFILES } = require('../config/defaults');
+const { isAllowedHost } = require('../config/scenarios');
 const { discoverUrls } = require('../core/discover');
 const { createJobManager, isSafeReportFileName } = require('./job-manager');
 const { renderUiHtml } = require('./render-ui');
@@ -64,12 +65,44 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   });
 }
 
-function createUiServer({ outputDir = './a11y-results' } = {}) {
+function isLoopbackAddress(address) {
+  return /^(?:::ffff:)?127\./.test(address || '') || address === '::1';
+}
+
+/**
+ * Other websites open in the same browser can send requests to this server.
+ * Returns why a request is refused, or null when it comes from this UI or a non-browser client.
+ */
+function refuseForeignRequest(req, boundAddress) {
+  const host = req.headers.host || '';
+  // A foreign domain name pointed at 127.0.0.1 (DNS rebinding) still arrives with its own Host.
+  if (isLoopbackAddress(boundAddress) && !isAllowedHost(`http://${host}`)) {
+    return '허용되지 않는 Host로 들어온 요청입니다. 127.0.0.1 또는 localhost 주소로 접속해 주세요.';
+  }
+  if (req.method === 'GET' || req.method === 'HEAD') return null;
+
+  const { origin } = req.headers;
+  if (origin !== undefined) {
+    let originHost = null;
+    try {
+      originHost = new URL(origin).host;
+    } catch (_) {}
+    if (!originHost || originHost !== new URL(`${new URL(origin).protocol}//${host}`).host) {
+      return '다른 사이트에서 보낸 요청은 실행하지 않습니다.';
+    }
+  } else if (!['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'])) {
+    return '다른 사이트에서 보낸 요청은 실행하지 않습니다.';
+  }
+  return null;
+}
+
+function createUiServer({ outputDir = './a11y-results', configPath = null } = {}) {
   const resolvedOutDir = path.resolve(outputDir);
-  const jobManager = createJobManager({ outputDir: resolvedOutDir });
+  const jobManager = createJobManager({ outputDir: resolvedOutDir, configPath });
   const uiHtml = renderUiHtml({
     version: pkg.version,
     outputDir: resolvedOutDir,
+    scenariosEnabled: Boolean(configPath),
   });
 
   const server = http.createServer(async (req, res) => {
@@ -85,12 +118,21 @@ function createUiServer({ outputDir = './a11y-results' } = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      const boundAddress = server.address()?.address;
+      const refusal = refuseForeignRequest(req, boundAddress);
+      if (refusal) {
+        sendJson(res, 403, { error: refusal });
+        return;
+      }
+
       // 1. UI Page
       if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "frame-ancestors 'none'",
         });
         res.end(uiHtml);
         return;
@@ -156,6 +198,22 @@ function createUiServer({ outputDir = './a11y-results' } = {}) {
         const job = jobManager.startAuditJob(body);
         sendJson(res, 202, job);
         return;
+      }
+
+      // Scenarios send write requests, so they stay unavailable to other machines.
+      if (pathname === '/api/scenarios') {
+        if (configPath && !isLoopbackAddress(boundAddress)) {
+          sendJson(res, 403, { error: '시나리오는 로컬 주소(127.0.0.1)로 실행한 UI에서만 사용할 수 있습니다.' });
+          return;
+        }
+        if (method === 'GET') {
+          sendJson(res, 200, { enabled: Boolean(configPath), scenarios: await jobManager.listScenarios() });
+          return;
+        }
+        if (method === 'POST') {
+          sendJson(res, 202, await jobManager.startScenarioJob(await readJsonBody(req)));
+          return;
+        }
       }
 
       // 5. Job SSE Events
@@ -271,8 +329,18 @@ async function startUiServer({
   host = '127.0.0.1',
   port = 3100,
   outputDir = './a11y-results',
+  configPath = null,
 } = {}) {
-  const { server, jobManager, outputDir: resolvedOutDir } = createUiServer({ outputDir });
+  const { server, jobManager, outputDir: resolvedOutDir } = createUiServer({ outputDir, configPath });
+
+  if (configPath) {
+    if (host !== 'localhost' && !isLoopbackAddress(host)) {
+      throw new Error('--config runs scenarios that send write requests, so it cannot be combined with a non-local --host.');
+    }
+    if ((await jobManager.listScenarios()).length === 0) {
+      throw new Error(`No "scenarios" defined in config: ${configPath}`);
+    }
+  }
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);

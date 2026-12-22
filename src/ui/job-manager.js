@@ -3,7 +3,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadConfig } = require('../config/load-config');
+const { loadConfig, loadConfigFile } = require('../config/load-config');
+const { validateScenarios, describeScenario, resolveSecrets } = require('../config/scenarios');
 const { STANDARDS, PROFILES } = require('../config/defaults');
 const { runSuite } = require('../core/page-runner');
 const { writeReports } = require('../reporters');
@@ -135,6 +136,7 @@ function listSavedReports(outputDir) {
       review: parsed.summary.review ?? 0,
       info: parsed.summary.info ?? 0,
       firstUrl: parsed.pages[0]?.url || null,
+      scenarioId: parsed.pages[0]?.scenario?.id || null,
       files: {
         json: jsonName,
         markdown: fileNames.has(mdName) ? mdName : null,
@@ -234,8 +236,10 @@ function validateAuditPayload(payload) {
   };
 }
 
-function createJobManager({ outputDir = './a11y-results' } = {}) {
+function createJobManager({ outputDir = './a11y-results', configPath = null } = {}) {
   const resolvedOutDir = path.resolve(outputDir);
+  const resolvedConfigPath = configPath ? path.resolve(configPath) : null;
+  const planKey = crypto.randomBytes(32);
   const jobs = new Map();
   let activeJobId = null;
 
@@ -263,6 +267,7 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
       evaluationStatus: job.evaluationStatus,
       executionStatus: job.executionStatus,
       reports: job.reports,
+      pageErrors: job.pageErrors,
       error: job.error,
     };
   }
@@ -278,7 +283,7 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
     }
   }
 
-  function startAuditJob(rawPayload) {
+  function assertIdle() {
     if (activeJobId) {
       const err = new Error('이미 진행 중인 점검 작업이 있습니다. 완료 후 다시 시도하세요.');
       err.statusCode = 409;
@@ -286,12 +291,95 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
       err.activeJobId = activeJobId;
       throw err;
     }
+  }
 
+  function startAuditJob(rawPayload) {
+    assertIdle();
     const validated = validateAuditPayload(rawPayload);
     const beforeAudit = buildBeforeAuditHook(validated.preAuditSteps);
+    return launchJob({
+      urlsCount: validated.urls.length,
+      viewportNames: Object.keys(validated.viewports),
+      getConfig: () => loadConfig({
+        overrides: {
+          urls: validated.urls,
+          viewports: validated.viewports,
+          standard: validated.standard,
+          profile: validated.profile,
+          ...(validated.checks ? { checks: validated.checks } : {}),
+          outputDir: resolvedOutDir,
+          options: validated.options,
+          beforeAudit,
+        },
+      }),
+    });
+  }
+
+  async function loadScenario(id) {
+    const config = await loadConfig({
+      configPath: resolvedConfigPath,
+      overrides: { scenario: [id], outputDir: resolvedOutDir },
+    });
+    const [scenario] = config.selectedScenarios;
+    // Keyed with a per-process secret, so the id reveals nothing about credentials in the config.
+    const planId = crypto.createHmac('sha256', planKey).update(JSON.stringify([
+      scenario, config.auth, config.standard, config.checks, config.options, config.viewports, config.rules,
+    ])).digest('hex');
+    return {
+      config,
+      scenario,
+      plan: {
+        ...describeScenario(scenario),
+        planId,
+        authType: config.auth.type,
+        standard: config.standard,
+        checks: config.checks,
+      },
+    };
+  }
+
+  /** Reads the config again on every call, so edits show up without a restart. */
+  async function listScenarios() {
+    if (!resolvedConfigPath) return [];
+    const scenarios = validateScenarios(loadConfigFile(resolvedConfigPath).config.scenarios ?? []);
+    const out = [];
+    for (const { id, name } of scenarios) {
+      try {
+        out.push((await loadScenario(id)).plan);
+      } catch (error) {
+        out.push({ id, name, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return out;
+  }
+
+  /** Accepts only the id of a configured scenario and the plan the user confirmed, never steps or values. */
+  async function startScenarioJob(payload) {
+    if (!resolvedConfigPath) {
+      throw new Error('시나리오를 실행하려면 "kwcag-audit ui --config <path>"로 시작해야 합니다.');
+    }
+    assertIdle();
+    const { config, scenario, plan } = await loadScenario(String(payload?.scenario || ''));
+    if (payload.planId !== plan.planId) {
+      const err = new Error('확인한 뒤 시나리오 설정이 바뀌었습니다. 내용을 다시 확인해 주세요.');
+      err.statusCode = 409;
+      err.code = 'PLAN_CHANGED';
+      throw err;
+    }
+    resolveSecrets([scenario]);
+    config.options.formats = ['json', 'markdown', 'html'];
+    // Loading is asynchronous, so another job may have started meanwhile.
+    assertIdle();
+    return launchJob({
+      urlsCount: scenario.steps.filter((step) => step.action === 'audit').length,
+      viewportNames: scenario.viewports,
+      getConfig: async () => config,
+    });
+  }
+
+  function launchJob({ urlsCount, viewportNames, getConfig }) {
     const id = crypto.randomBytes(6).toString('hex');
-    const viewportNames = Object.keys(validated.viewports);
-    const totalSteps = validated.urls.length * viewportNames.length;
+    const totalSteps = urlsCount * viewportNames.length;
 
     const job = {
       id,
@@ -302,12 +390,13 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
       totalSteps,
       completedSteps: 0,
       current: null,
-      urlsCount: validated.urls.length,
+      urlsCount,
       viewports: viewportNames,
       summary: null,
       evaluationStatus: null,
       executionStatus: null,
       reports: null,
+      pageErrors: [],
       error: null,
       events: [],
       listeners: new Set(),
@@ -320,27 +409,14 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
     emit(job, 'started', {
       jobId: id,
       totalSteps,
-      urlsCount: validated.urls.length,
+      urlsCount,
       viewports: viewportNames,
     });
 
     (async () => {
       let stepCounter = 0;
       try {
-        const config = await loadConfig({
-          overrides: {
-            urls: validated.urls,
-            viewports: validated.viewports,
-            standard: validated.standard,
-            profile: validated.profile,
-            ...(validated.checks ? { checks: validated.checks } : {}),
-            outputDir: resolvedOutDir,
-            options: validated.options,
-            beforeAudit,
-          },
-        });
-
-        const suiteResult = await runSuite(config, {
+        const suiteResult = await runSuite(await getConfig(), {
           onProgress: ({ viewport, index, total, url }) => {
             stepCounter += 1;
             job.completedSteps = Math.max(0, stepCounter - 1);
@@ -368,6 +444,10 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
         job.summary = suiteResult.summary;
         job.evaluationStatus = suiteResult.evaluationStatus;
         job.executionStatus = suiteResult.executionStatus;
+        job.pageErrors = suiteResult.pages
+          .filter((page) => page.error)
+          .slice(0, 10)
+          .map((page) => ({ url: page.url, name: page.scenario?.name || null, error: String(page.error) }));
         job.reports = {
           json: written.json ? path.basename(written.json) : null,
           markdown: written.markdown ? path.basename(written.markdown) : null,
@@ -417,6 +497,8 @@ function createJobManager({ outputDir = './a11y-results' } = {}) {
   return {
     outputDir: resolvedOutDir,
     startAuditJob,
+    startScenarioJob,
+    listScenarios,
     getJob,
     getActiveJobId,
     subscribeJob,

@@ -9,7 +9,29 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) {
+const SCENARIO_SECTION = `
+    <section class="card" aria-labelledby="sec-scenario">
+      <h2 id="sec-scenario">다단계 시나리오 점검</h2>
+      <p class="hint" style="margin-top: 0;">설정 파일에 적은 단계를 순서대로 실행하며 화면을 점검합니다. 위 1·2번의 URL과 옵션은 적용하지 않고 설정 파일의 값을 사용합니다.</p>
+      <div class="row" style="margin-top: 12px;">
+        <div class="field grow">
+          <label for="scenario-select">시나리오</label>
+          <select id="scenario-select"></select>
+        </div>
+        <button id="btn-reload-scenarios" type="button" class="btn btn-secondary">설정 다시 읽기</button>
+      </div>
+      <div id="scenario-plan" class="scenario-plan" role="region" aria-label="실행 내용 확인"></div>
+      <div id="scenario-run" class="hidden">
+        <label class="check-item"><input id="scenario-confirm" type="checkbox"> 위 쓰기 요청이 대상 서버로 전송되는 것을 확인했습니다.</label>
+        <div class="row" style="margin-top: 12px;">
+          <button id="btn-run-scenario" type="button" class="btn btn-primary">시나리오 점검 시작</button>
+        </div>
+      </div>
+      <div id="scenario-error" class="notice-box error hidden" role="alert"></div>
+    </section>
+`;
+
+function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results', scenariosEnabled = false } = {}) {
   const safeVersion = escapeHtml(version);
   const safeOutDir = escapeHtml(outputDir);
 
@@ -211,8 +233,8 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
       cursor: pointer;
     }
     .check-item input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
+      width: 24px;
+      height: 24px;
       margin: 0;
       accent-color: var(--primary);
     }
@@ -265,8 +287,8 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
     }
     .discovered-item:last-child { border-bottom: 0; }
     .discovered-item input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
+      width: 24px;
+      height: 24px;
       flex: 0 0 auto;
     }
     .discovered-item label {
@@ -372,6 +394,14 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
     }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .actions-cell { display: flex; flex-wrap: wrap; gap: 6px; }
+    .scenario-plan h3 { margin: 16px 0 6px; font-size: 0.95rem; }
+    .scenario-plan ol, .scenario-plan ul { margin: 0; padding-left: 24px; }
+    .scenario-plan li, .scenario-plan dd { font-size: 0.88rem; overflow-wrap: anywhere; }
+    .scenario-plan dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 14px 0 0; }
+    .scenario-plan dt { font-size: 0.88rem; font-weight: 600; }
+    .scenario-plan dd { margin: 0; }
+    .scenario-plan .missing { color: var(--defect); font-weight: 600; }
+    #scenario-run { margin-top: 14px; }
     .hidden { display: none !important; }
     @media (max-width: 720px) {
       header { padding: 16px; }
@@ -521,6 +551,11 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
       </div>
 
       <div id="audit-error" class="notice-box error hidden" role="alert"></div>
+    </section>
+${scenariosEnabled ? SCENARIO_SECTION : ''}
+    <section id="run-section" class="card hidden" aria-labelledby="sec-run">
+      <h2 id="sec-run">진행 상황 및 결과</h2>
+      <div id="run-notice" class="notice-box error hidden" role="alert"></div>
 
       <div id="progress-wrap" class="progress-wrap hidden" role="status" aria-live="polite">
         <div class="row" style="justify-content: space-between; align-items: center;">
@@ -624,6 +659,9 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
 
       const btnRunAudit = document.getElementById('btn-run-audit');
       const runInlineHint = document.getElementById('run-inline-hint');
+      const runSection = document.getElementById('run-section');
+      const runNotice = document.getElementById('run-notice');
+      const btnRunScenario = document.getElementById('btn-run-scenario');
       const auditError = document.getElementById('audit-error');
       const progressWrap = document.getElementById('progress-wrap');
       const progressLabel = document.getElementById('progress-label');
@@ -819,7 +857,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
             return (
               '<tr>' +
                 '<td>' + esc(dt) + '</td>' +
-                '<td style="word-break:break-all;">' + esc(rep.firstUrl || '-') + '</td>' +
+                '<td style="word-break:break-all;">' + (rep.scenarioId ? '<span class="source-tag">시나리오 ' + esc(rep.scenarioId) + '</span>' : '') + esc(rep.firstUrl || '-') + '</td>' +
                 '<td class="num">' + esc(rep.pagesOk) + ' / ' + esc(rep.pagesTotal) + '</td>' +
                 '<td class="num">' + esc(rep.defect) + '</td>' +
                 '<td class="num">' + esc(rep.review) + '</td>' +
@@ -834,6 +872,51 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
 
       btnRefreshReports.addEventListener('click', loadReportsHistory);
 
+      function setRunning(running) {
+        btnRunAudit.disabled = running;
+        if (btnRunScenario) btnRunScenario.disabled = running;
+        runInlineHint.textContent = running ? '점검이 실행 중입니다...' : '';
+      }
+
+      function showRunStart() {
+        setRunning(true);
+        runNotice.classList.add('hidden');
+        latestResult.classList.add('hidden');
+        progressWrap.classList.remove('hidden');
+        progressLog.textContent = '';
+        progressBarFill.style.width = '0%';
+        progressPct.textContent = '0%';
+        progressLabel.textContent = '작업 생성 중...';
+      }
+
+      // Sends the request first, so a refused job shows its reason beside the button that was pressed.
+      async function startJob(path, payload, errorEl) {
+        errorEl.classList.add('hidden');
+        setRunning(true);
+        try {
+          const res = await fetch(path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            const err = new Error(data.error || '점검 작업을 시작하지 못했습니다.');
+            err.code = data.code;
+            throw err;
+          }
+          showRunStart();
+          runSection.classList.remove('hidden');
+          runSection.scrollIntoView({ block: 'nearest' });
+          connectJobEvents(data.id);
+          return null;
+        } catch (err) {
+          showNotice(errorEl, esc(err.message || String(err)), 'error');
+          setRunning(false);
+          return err;
+        }
+      }
+
       function connectJobEvents(jobId) {
         if (activeEventSource) {
           activeEventSource.close();
@@ -845,7 +928,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
         es.addEventListener('started', function (ev) {
           const d = JSON.parse(ev.data);
           progressLabel.textContent = '점검 시작 (총 ' + d.totalSteps + '단계)';
-          appendLog('[시작] URL ' + d.urlsCount + '건, 뷰포트: ' + d.viewports.join(', '));
+          appendLog('[시작] 화면 ' + d.urlsCount + '건, 뷰포트: ' + d.viewports.join(', '));
         });
 
         es.addEventListener('progress', function (ev) {
@@ -861,10 +944,16 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
           const job = JSON.parse(ev.data);
           progressBarFill.style.width = '100%';
           progressPct.textContent = '100%';
-          progressLabel.textContent = '점검 완료!';
+          const complete = job.executionStatus === 'COMPLETED';
+          progressLabel.textContent = complete ? '점검 완료!' : '점검을 모두 마치지 못했습니다 (' + job.executionStatus + ')';
+          if (!complete) {
+            showNotice(runNotice, '<strong>점검하지 못한 화면이나 항목이 있습니다.</strong> 자세한 내용은 리포트에서 확인하세요.' +
+              (job.pageErrors.length > 0 ? '<ul>' + job.pageErrors.map(function (p) {
+                return '<li>' + esc(p.name || p.url) + ': ' + esc(p.error) + '</li>';
+              }).join('') + '</ul>' : ''), 'error');
+          }
           appendLog('[완료] 확정 결함=' + job.summary.defect + ', 수동 확인=' + job.summary.review + ', 참고=' + job.summary.info);
-          btnRunAudit.disabled = false;
-          runInlineHint.textContent = '';
+          setRunning(false);
           renderLatestResult(job);
           loadReportsHistory();
           es.close();
@@ -875,9 +964,8 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
           const job = JSON.parse(ev.data);
           progressLabel.textContent = '점검 실패';
           appendLog('[오류] ' + (job.error || '알 수 없는 오류'));
-          showNotice(auditError, esc(job.error || '점검 실행 중 오류가 발생했습니다.'), 'error');
-          btnRunAudit.disabled = false;
-          runInlineHint.textContent = '';
+          showNotice(runNotice, esc(job.error || '점검 실행 중 오류가 발생했습니다.'), 'error');
+          setRunning(false);
           es.close();
           activeEventSource = null;
         });
@@ -916,45 +1004,103 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results' } = {}) 
           return;
         }
 
-        btnRunAudit.disabled = true;
-        runInlineHint.textContent = '점검이 실행 중입니다...';
-        progressWrap.classList.remove('hidden');
-        progressLog.textContent = '';
-        progressBarFill.style.width = '0%';
-        progressPct.textContent = '0%';
-        progressLabel.textContent = '작업 생성 중...';
-
-        try {
-          const res = await fetch('/api/audit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              urls: urls,
-              viewports: viewports,
-              standard: optStandard.value,
-              profile: optProfile.value,
-              checks: checks,
-              preAuditSteps: collectPreAuditSteps(),
-              options: {
-                readOnlyGuard: optGuard.value,
-                timeoutMs: Number(optTimeout.value) || 30000,
-                expandTabs: optExpandTabs.checked,
-                withContrast: checks.includes('contrast'),
-                includeStates: optIncludeStates.checked,
-              },
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            throw new Error(data.error || '점검 작업을 시작하지 못했습니다.');
-          }
-          connectJobEvents(data.id);
-        } catch (err) {
-          showNotice(auditError, esc(err.message || String(err)), 'error');
-          btnRunAudit.disabled = false;
-          runInlineHint.textContent = '';
-        }
+        await startJob('/api/audit', {
+          urls: urls,
+          viewports: viewports,
+          standard: optStandard.value,
+          profile: optProfile.value,
+          checks: checks,
+          preAuditSteps: collectPreAuditSteps(),
+          options: {
+            readOnlyGuard: optGuard.value,
+            timeoutMs: Number(optTimeout.value) || 30000,
+            expandTabs: optExpandTabs.checked,
+            withContrast: checks.includes('contrast'),
+            includeStates: optIncludeStates.checked,
+          },
+        }, auditError);
       });
+
+      if (btnRunScenario) {
+        const scenarioSelect = document.getElementById('scenario-select');
+        const scenarioPlan = document.getElementById('scenario-plan');
+        const scenarioRun = document.getElementById('scenario-run');
+        const scenarioConfirm = document.getElementById('scenario-confirm');
+        const scenarioError = document.getElementById('scenario-error');
+        let scenarios = [];
+
+        const listHtml = function (tag, items) {
+          return items.length > 0
+            ? '<' + tag + '>' + items.map(function (item) { return '<li>' + item + '</li>'; }).join('') + '</' + tag + '>'
+            : '<p class="hint" style="margin: 0;">없음</p>';
+        };
+
+        const renderPlan = function () {
+          const plan = scenarios.find(function (s) { return s.id === scenarioSelect.value; });
+          scenarioConfirm.checked = false;
+          scenarioError.classList.add('hidden');
+          scenarioRun.classList.toggle('hidden', !plan || Boolean(plan.error));
+          if (!plan || plan.error) {
+            scenarioPlan.innerHTML = plan ? '<div class="notice-box error">' + esc(plan.error) + '</div>' : '';
+            return;
+          }
+          scenarioPlan.innerHTML =
+            '<dl>' +
+              '<dt>대상</dt><dd><strong>' + esc(plan.target) + '</strong></dd>' +
+              '<dt>화면 크기</dt><dd>' + esc(plan.viewports.join(', ')) + ' (화면 크기마다 처음부터 실행)</dd>' +
+              '<dt>로그인</dt><dd>' + esc(plan.authType === 'none' ? '없음' : '설정 파일의 auth 사용 (' + plan.authType + ')') + '</dd>' +
+              '<dt>점검 기준</dt><dd>' + esc(plan.standard) + ' · ' + esc(plan.checks.join(', ')) + '</dd>' +
+            '</dl>' +
+            '<h3>실행 단계</h3>' + listHtml('ol', plan.steps.map(esc)) +
+            '<h3>서버로 보낼 수 있는 쓰기 요청 (화면 크기마다)</h3>' +
+            listHtml('ul', plan.writes.map(function (w) {
+              return '<strong>' + esc(w.method + ' ' + w.path) + '</strong> · ' + w.step + '단계 · 최대 ' + w.max + '회';
+            })) +
+            '<h3>환경 변수</h3>' + listHtml('ul', plan.env.map(function (e) {
+              return esc(e.name) + ': ' + (e.set ? '설정됨' : '<span class="missing">설정 안 됨 (설정한 뒤 UI를 다시 시작하세요)</span>');
+            }));
+        };
+
+        const loadScenarios = async function () {
+          const selected = scenarioSelect.value;
+          try {
+            const res = await fetch('/api/scenarios');
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || '시나리오를 불러오지 못했습니다.');
+            scenarios = data.scenarios;
+            scenarioSelect.innerHTML = scenarios.map(function (s) {
+              return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' (' + esc(s.id) + ')</option>';
+            }).join('');
+            if (scenarios.some(function (s) { return s.id === selected; })) scenarioSelect.value = selected;
+            renderPlan();
+          } catch (err) {
+            scenarios = [];
+            scenarioSelect.innerHTML = '';
+            renderPlan();
+            showNotice(scenarioError, esc(err.message || String(err)), 'error');
+          }
+        };
+
+        scenarioSelect.addEventListener('change', renderPlan);
+        document.getElementById('btn-reload-scenarios').addEventListener('click', loadScenarios);
+        btnRunScenario.addEventListener('click', async function () {
+          const plan = scenarios.find(function (s) { return s.id === scenarioSelect.value; });
+          if (!plan) return;
+          if (!scenarioConfirm.checked) {
+            showNotice(scenarioError, '실행 내용을 확인하고 확인란을 선택해 주세요.', 'error');
+            scenarioConfirm.focus();
+            return;
+          }
+          const err = await startJob('/api/scenarios', { scenario: plan.id, planId: plan.planId }, scenarioError);
+          // Every run needs a new confirmation.
+          scenarioConfirm.checked = false;
+          if (err && err.code === 'PLAN_CHANGED') {
+            await loadScenarios();
+            showNotice(scenarioError, esc(err.message), 'error');
+          }
+        });
+        loadScenarios();
+      }
 
       loadReportsHistory();
     })();

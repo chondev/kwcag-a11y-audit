@@ -237,27 +237,35 @@ function describeStep(step) {
   return `${step.action} ${[].concat(step.input).join(', ')}`;
 }
 
+/** What a run would do. Only the names of environment variables are included, never their values. */
+function describeScenario(scenario, env = process.env) {
+  return {
+    id: scenario.id,
+    name: scenario.name,
+    target: scenario.origin,
+    viewports: scenario.viewports,
+    steps: scenario.steps.map((step) => describeStep(step) + (step.dialog === 'accept' ? ' [accepts dialogs]' : '')),
+    writes: scenario.steps.flatMap((step, i) => {
+      const grants = step.action === 'post' || (step.action === 'request' && step.input.method !== 'GET')
+        ? [{ method: step.input.method || 'POST', path: new URL(step.url).pathname, max: 1 }]
+        : step.allow || [];
+      return grants.map((grant) => ({ step: i + 1, ...grant }));
+    }),
+    env: [...collectEnvNames(scenario.steps)].map((name) => ({ name, set: isText(env[name]) })),
+  };
+}
+
 function formatScenarioPlan(scenarios, env = process.env) {
   const lines = ['Scenario plan (dry run: no browser started, no request sent)'];
-  for (const scenario of scenarios) {
-    lines.push('', `[${scenario.id}] ${scenario.name}`);
-    lines.push(`  Target: ${scenario.origin}`);
-    lines.push(`  Viewports: ${scenario.viewports.join(', ')} (all steps run once per viewport)`);
-    lines.push('  Steps:');
-    scenario.steps.forEach((step, i) => lines.push(`    ${i + 1}. ${describeStep(step)}`));
-    const writes = scenario.steps.flatMap((step, i) => {
-      if (step.action === 'post') return [`step ${i + 1}: POST ${new URL(step.url).pathname} (max 1)`];
-      if (step.action === 'request' && step.input.method !== 'GET') {
-        return [`step ${i + 1}: ${step.input.method} ${new URL(step.url).pathname} (max 1)`];
-      }
-      return (step.allow || []).map((a) => `step ${i + 1}: ${a.method} ${a.path} (max ${a.max})`);
-    });
+  const list = (items) => (items.length > 0 ? items : ['none']).map((item) => `    - ${item}`);
+  for (const plan of scenarios.map((scenario) => describeScenario(scenario, env))) {
+    lines.push('', `[${plan.id}] ${plan.name}`);
+    lines.push(`  Target: ${plan.target}`);
+    lines.push(`  Viewports: ${plan.viewports.join(', ')} (all steps run once per viewport)`);
+    lines.push('  Steps:', ...plan.steps.map((step, i) => `    ${i + 1}. ${step}`));
     lines.push('  Write requests allowed per viewport:');
-    lines.push(...(writes.length > 0 ? writes : ['none']).map((w) => `    - ${w}`));
-    const names = [...collectEnvNames(scenario.steps)];
-    lines.push('  Environment variables:');
-    lines.push(...(names.length > 0 ? names.map((n) => `${n} (${isText(env[n]) ? 'set' : 'NOT SET'})`) : ['none'])
-      .map((n) => `    - ${n}`));
+    lines.push(...list(plan.writes.map((w) => `step ${w.step}: ${w.method} ${w.path} (max ${w.max})`)));
+    lines.push('  Environment variables:', ...list(plan.env.map((e) => `${e.name} (${e.set ? 'set' : 'NOT SET'})`)));
   }
   return lines.join('\n');
 }
@@ -269,5 +277,6 @@ module.exports = {
   resolveValues,
   isAllowedHost,
   describeStep,
+  describeScenario,
   formatScenarioPlan,
 };

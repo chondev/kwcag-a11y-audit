@@ -62,6 +62,7 @@ Discover Options (kwcag-audit discover <url>):
   --quiet                      Suppress progress logs
 
 Web UI Options (kwcag-audit ui):
+  -c, --config <path>          Offer the scenarios of this config in the UI (local host only)
   -p, --port <n>               Port to listen on (default: 3100)
   --host <addr>                Host interface to bind (default: 127.0.0.1)
   -o, --out <dir>              Report output/history directory (default: ./a11y-results)
@@ -145,6 +146,7 @@ function parseUiArgs(argv = []) {
     allowPositionals: false,
     strict: true,
     options: {
+      config: { type: 'string', short: 'c' },
       port: { type: 'string', short: 'p' },
       host: { type: 'string' },
       out: { type: 'string', short: 'o' },
@@ -167,6 +169,7 @@ function parseUiArgs(argv = []) {
     host: values.host || '127.0.0.1',
     port,
     outputDir: values.out || './a11y-results',
+    configPath: values.config || null,
     open: values.open,
   };
 }
@@ -335,6 +338,7 @@ async function runCli(argv = process.argv.slice(2), io = { stdout: process.stdou
         host: parsed.host,
         port: parsed.port,
         outputDir: parsed.outputDir,
+        configPath: parsed.configPath,
       });
     } catch (error) {
       io.stderr.write(`UI server error: ${error instanceof Error ? error.message : String(error)}\n`);
