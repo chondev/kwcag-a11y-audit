@@ -2,7 +2,7 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-22
 
 ### Added
 - **다단계 시나리오 점검 (`--scenario`)**: 본인인증·신청서 작성처럼 주소만으로 열 수 없는 화면을 설정 파일의 `scenarios` 단계로 이동하며 내장 점검기로 점검
@@ -101,6 +101,7 @@
 - **표준 결과 스키마(`1.0.0`) & 리포터 3종**: JSON, Markdown, 오프라인 단일 HTML 리포트
 - **안전 및 CI 확장**: 인증(`none` / `storageState` / `custom`) 이후 활성화되는 Read-Only Guard, `--expand-tabs`, `--baseline` 신규 결함 CI 게이트, `sitemap.xml` 로더, 커스텀 `plugins`, MIT 라이선스 및 GitHub Actions CI(Node 20/22/24)
 
+[0.4.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.3.0
 [0.2.1]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.2.1
 [0.2.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.2.0
