@@ -2,6 +2,12 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
+## [0.4.2] - 2026-12-23
+
+### Changed
+- Playwright를 1.66으로, `vnu-jar`를 26.12.22로 업데이트. 업데이트 후 브라우저가 없다는 안내가 나오면 `npx kwcag-audit install-browser`를 다시 실행
+- 버전 태그를 푸시하면 테스트 후 npm에 자동으로 공개
+
 ## [0.4.1] - 2026-12-22
 
 ### Added
@@ -107,6 +113,7 @@
 - **표준 결과 스키마(`1.0.0`) & 리포터 3종**: JSON, Markdown, 오프라인 단일 HTML 리포트
 - **안전 및 CI 확장**: 인증(`none` / `storageState` / `custom`) 이후 활성화되는 Read-Only Guard, `--expand-tabs`, `--baseline` 신규 결함 CI 게이트, `sitemap.xml` 로더, 커스텀 `plugins`, MIT 라이선스 및 GitHub Actions CI(Node 20/22/24)
 
+[0.4.2]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.4.2
 [0.4.1]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.4.1
 [0.4.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.4.0
 [0.3.0]: https://github.com/chondev/kwcag-a11y-audit/releases/tag/v0.3.0
