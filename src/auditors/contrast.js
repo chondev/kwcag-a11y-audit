@@ -446,6 +446,24 @@ function toStandardIssues(rows, { viewport = 'desktop', url = null, overlay = nu
   return issues;
 }
 
+/** Counts how the texts that axe left undecided measured in their default (not :focus) state. */
+function summarizeAxeTargets(rows, axeTargets) {
+  const targets = new Set(axeTargets);
+  const counts = { measuredTexts: 0, passed: 0, failed: 0, review: 0, unmeasured: 0 };
+  for (const row of rows) {
+    if (!targets.has(row.selector)) continue;
+    counts.unmeasured += (row.reason ? 1 : 0) + (row.unsupported || []).length;
+    for (const { result, state } of row.texts || []) {
+      if (state === 'focus') continue;
+      counts.measuredTexts += 1;
+      if (result === 'measured-above') counts.passed += 1;
+      else if (result === 'below') counts.failed += 1;
+      else counts.review += 1;
+    }
+  }
+  return counts;
+}
+
 const auditor = {
   id: 'contrast',
   order: 70,
@@ -532,7 +550,11 @@ const auditor = {
       return {
         issues,
         data: { selectorCount: selectors.length, overlay, rows },
-        meta: { selectorCount: selectors.length, measuredTexts },
+        meta: {
+          selectorCount: selectors.length,
+          measuredTexts,
+          ...(axeTargets.length > 0 ? { axeTargets: summarizeAxeTargets(rows, axeTargets) } : {}),
+        },
       };
     } finally {
       await cleanupPageAfterContrast(page);
@@ -546,5 +568,6 @@ module.exports = {
   analyzeInPage,
   measureSelectors,
   toStandardIssues,
+  summarizeAxeTargets,
   rgbToHex,
 };

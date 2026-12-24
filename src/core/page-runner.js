@@ -13,6 +13,7 @@ const {
 const { createPageResult, createSuiteResult } = require('./schema');
 const { runScenario } = require('./scenario-runner');
 const { createRedactor } = require('./redact');
+const { errorText } = require('./error-text');
 const { resolveSecrets } = require('../config/scenarios');
 const { loadBaselineFile, compareWithBaseline } = require('./baseline');
 const { resolveAuditors, listAuditors, supportsViewport } = require('../auditors');
@@ -92,6 +93,7 @@ async function auditPage({
   preflight = {},
   baseViewport = null,
   scenario = null,
+  name = null,
 }) {
   const started = Date.now();
   const title = await page.title().catch(() => null);
@@ -168,7 +170,7 @@ async function auditPage({
       if (isBrowserCrashedError(error)) {
         throw error;
       }
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorText(error);
       auditorMeta[auditor.id] = {
         status: 'error',
         error: message,
@@ -210,6 +212,7 @@ async function auditPage({
     skippedAuditors,
     elapsedMs: Date.now() - started,
     scenario,
+    name,
   });
 
   return {
@@ -229,7 +232,7 @@ async function expandTabsAndMerge({ page, url, viewport, config, auditors, issue
 
   const recordFailure = (targets, label, error) => {
     if (isBrowserCrashedError(error)) throw error;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     for (const { id } of targets) {
       failures.set(id, [...(failures.get(id) || []), `${label}: ${message}`]);
     }
@@ -342,7 +345,7 @@ async function runPreflights(auditors, missingCheckIds, config) {
       preflight[auditor.id] = {
         ok: false,
         status: 'skipped',
-        reason: error instanceof Error ? error.message : String(error),
+        reason: errorText(error),
       };
     }
   }
@@ -512,6 +515,7 @@ async function runViewport({
               auditors,
               preflight,
               baseViewport: session.baseViewport,
+              name: entry.name,
             });
           } finally {
             if (!session.page.isClosed()) {
@@ -548,7 +552,8 @@ async function runViewport({
             url,
             viewport: viewportName,
             phase,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorText(error),
+            name: entry.name,
           });
           break;
         }

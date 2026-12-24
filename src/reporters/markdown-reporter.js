@@ -3,6 +3,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { STANDARDS, PROFILES } = require('../config/defaults');
+const { formatIssueNumberRanges } = require('./agent-prompt');
+const {
+  collectNumberedIssues,
+  createUrlNameLookup,
+  formatContrastChecks,
+  groupRepeatedIssues,
+  pageNameOf,
+} = require('./issue-groups');
 
 const SEVERITY_LABELS = Object.freeze({
   defect: '확정 결함',
@@ -76,13 +84,42 @@ function formatSeverity(severity) {
   return `${label}(\`${escapeCell(severity)}\`)`;
 }
 
+function formatIssueCells({ first, pages }) {
+  const check = formatContrastChecks(pages.map((page) => page.contrastCheck));
+  return [
+    formatSeverity(first.severity),
+    `\`${escapeCell(first.auditor)}\``,
+    `\`${escapeCell(first.ruleId)}\``,
+    formatCodeList(first.kwcag),
+    first.selector ? `\`${escapeCell(first.selector)}\`` : '-',
+    `${escapeCell(first.message)}${check ? `<br>**${check}**` : ''}`,
+  ].join(' | ');
+}
+
+function formatPageList(pages) {
+  const hasViewports = new Set(pages.map((page) => page.viewport)).size > 1;
+  const items = pages.map((page) => {
+    const check = formatContrastChecks([page.contrastCheck]);
+    return `${formatIssueNumberRanges(page.nos)} `
+      + (hasViewports ? `[${formatViewport(page.viewport)}] ` : '')
+      + (page.name ? `${escapeCell(page.name)}: ` : '')
+      + escapeCell(page.url)
+      + (check ? ` (${check})` : '');
+  });
+  return `<details><summary>${pages.length}개 화면</summary>${items.join('<br>')}</details>`;
+}
+
 function formatMarkdown(suiteResult) {
   const lines = [];
+  let sectionCount = 0;
+  const section = (title) => {
+    sectionCount += 1;
+    return `## ${sectionCount}. ${title}`;
+  };
   const meta = suiteResult.meta || {};
   const summary = suiteResult.summary || {};
   const preflight = suiteResult.preflight || {};
   const pages = suiteResult.pages || [];
-  const suiteIssues = suiteResult.suiteIssues || [];
 
   lines.push('# KWCAG 2.2 웹 접근성 점검 리포트', '');
   lines.push(`- **스키마 버전**: \`${suiteResult.schemaVersion || '1.0.0'}\``);
@@ -106,7 +143,7 @@ function formatMarkdown(suiteResult) {
   }
   lines.push('');
 
-  lines.push('## 1. 점검 요약', '');
+  lines.push(section('점검 요약'), '');
   lines.push('| 항목 | 건수 |');
   lines.push('|---|---:|');
   lines.push(`| 전체 페이지 | ${summary.pagesTotal ?? 0} |`);
@@ -135,12 +172,14 @@ function formatMarkdown(suiteResult) {
 
     const newDefects = (suiteResult.baselineDiff.newIssues || []).filter((i) => i.severity === 'defect');
     if (newDefects.length > 0) {
+      const nameByUrl = createUrlNameLookup(pages);
       lines.push('### 신규 확정 결함 목록', '');
       lines.push('| 점검기 | 규칙 | 뷰포트 | URL | 선택자 | 내용 |');
       lines.push('|---|---|---|---|---|---|');
       for (const issue of newDefects) {
+        const name = nameByUrl(issue.url);
         lines.push(
-          `| \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | \`${escapeCell(issue.viewport)}\` | ${escapeCell(issue.url || '-')} | ${issue.selector ? `\`${escapeCell(issue.selector)}\`` : '-'} | ${escapeCell(issue.message)} |`
+          `| \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | \`${escapeCell(issue.viewport)}\` | ${name ? `${escapeCell(name)}: ` : ''}${escapeCell(issue.url || '-')} | ${issue.selector ? `\`${escapeCell(issue.selector)}\`` : '-'} | ${escapeCell(issue.message)} |`
         );
       }
       lines.push('');
@@ -149,7 +188,7 @@ function formatMarkdown(suiteResult) {
 
   const preflightEntries = Object.entries(preflight).filter(([, state]) => !state.ok);
   if (preflightEntries.length > 0) {
-    lines.push('## 2. 사전 점검 안내', '');
+    lines.push(section('사전 점검 안내'), '');
     lines.push('| 점검기 | 상태 | 사유 |');
     lines.push('|---|---|---|');
     for (const [id, state] of preflightEntries) {
@@ -161,7 +200,7 @@ function formatMarkdown(suiteResult) {
 
   const byAuditor = Object.entries(summary.byAuditor || {});
   if (byAuditor.length > 0) {
-    lines.push('## 3. 점검기별 집계', '');
+    lines.push(section('점검기별 집계'), '');
     lines.push('| 점검기 | 확정 결함 | 수동 확인 | 참고 | 합계 |');
     lines.push('|---|---:|---:|---:|---:|');
     for (const [id, counts] of byAuditor) {
@@ -172,7 +211,7 @@ function formatMarkdown(suiteResult) {
 
   const byKwcag = Object.entries(summary.byKwcag || {});
   if (byKwcag.length > 0) {
-    lines.push('## 4. KWCAG 2.2 항목별 집계', '');
+    lines.push(section('KWCAG 2.2 항목별 집계'), '');
     lines.push('| KWCAG 항목 | 확정 결함 | 수동 확인 | 참고 | 합계 |');
     lines.push('|---|---:|---:|---:|---:|');
     for (const [code, counts] of byKwcag) {
@@ -181,57 +220,72 @@ function formatMarkdown(suiteResult) {
     lines.push('');
   }
 
-  const totalPageIssues = pages.reduce((sum, p) => sum + ((p.issues || []).length), 0);
+  const numbered = collectNumberedIssues(suiteResult);
+  const suiteItems = numbered.filter((item) => item.scope === 'suite');
+  const pageGroups = groupRepeatedIssues(numbered.filter((item) => item.scope === 'page'));
+  const repeatedGroups = pageGroups.filter((group) => group.pages.length > 1);
 
-  if (suiteIssues.length > 0) {
-    lines.push('## 5. 전체 페이지 교차 이슈', '');
+  if (suiteItems.length > 0) {
+    lines.push(section('전체 페이지 교차 이슈'), '');
     lines.push('| 번호 | 심각도 | 점검기 | 규칙 | KWCAG | 내용 |');
     lines.push('|---:|---|---|---|---|---|');
-    let suiteSeq = totalPageIssues + 1;
-    for (const issue of suiteIssues) {
+    for (const issue of suiteItems) {
       lines.push(
-        `| #${suiteSeq++} | ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${escapeCell(issue.message)} |`
+        `| #${issue.no} | ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${escapeCell(issue.message)} |`
       );
     }
     lines.push('');
   }
 
-  lines.push('## 6. 페이지별 상세 결과', '');
+  if (repeatedGroups.length > 0) {
+    lines.push(section('여러 화면에서 반복된 이슈'), '');
+    lines.push('규칙·선택자·내용이 같은 이슈를 한 줄로 묶었습니다. 건수 집계는 묶기 전 기준입니다.', '');
+    lines.push('| 건수 | 심각도 | 점검기 | 규칙 | KWCAG | 선택자 | 내용 | 화면 |');
+    lines.push('|---:|---|---|---|---|---|---|---|');
+    for (const group of repeatedGroups) {
+      lines.push(`| ${group.items.length} | ${formatIssueCells(group)} | ${formatPageList(group.pages)} |`);
+    }
+    lines.push('');
+  }
+
+  lines.push(section('페이지별 상세 결과'), '');
   if (pages.length === 0) {
     lines.push('_점검된 페이지가 없습니다._', '');
-  } else {
-    let pageSeq = 1;
-    for (const page of pages) {
-      const scenarioLabel = page.scenario ? `${escapeCell(page.scenario.name)}: ` : '';
-      lines.push(`### [${formatViewport(page.viewport)}] ${scenarioLabel}${page.url}`, '');
-      lines.push(
-        `- **상태**: ${page.status === 'ok' ? '정상' : '오류'} | **HTTP**: ${page.httpStatus ?? '-'} | **제목**: ${escapeCell(page.title || '-')} | **소요 시간**: ${page.elapsedMs ?? 0} ms`
-      );
-      if (page.error) {
-        lines.push(`- **오류**: ${escapeCell(page.error)}`);
-      }
-      if (page.skippedAuditors && page.skippedAuditors.length > 0) {
-        const skippedText = page.skippedAuditors
-          .map((item) => `\`${item.auditor}\` (${formatSkipReason(item.reason)})`)
-          .join(', ');
-        lines.push(`- **건너뛴 점검기**: ${skippedText}`);
+  }
+  pages.forEach((page, pageIndex) => {
+    const name = pageNameOf(page);
+    lines.push(`### [${formatViewport(page.viewport)}] ${name ? `${escapeCell(name)}: ` : ''}${page.url}`, '');
+    lines.push(
+      `- **상태**: ${page.status === 'ok' ? '정상' : '오류'} | **HTTP**: ${page.httpStatus ?? '-'} | **제목**: ${escapeCell(page.title || '-')} | **소요 시간**: ${page.elapsedMs ?? 0} ms`
+    );
+    if (page.error) {
+      lines.push(`- **오류**: ${escapeCell(page.error)}`);
+    }
+    if (page.skippedAuditors && page.skippedAuditors.length > 0) {
+      const skippedText = page.skippedAuditors
+        .map((item) => `\`${item.auditor}\` (${formatSkipReason(item.reason)})`)
+        .join(', ');
+      lines.push(`- **건너뛴 점검기**: ${skippedText}`);
+    }
+    const repeatedNos = repeatedGroups
+      .flatMap((group) => group.pages.filter((p) => p.pageIndex === pageIndex).flatMap((p) => p.nos));
+    if (repeatedNos.length > 0) {
+      lines.push(`- **반복 이슈**: ${formatIssueNumberRanges(repeatedNos)} (위의 "여러 화면에서 반복된 이슈" 표 참고)`);
+    }
+    lines.push('');
+
+    const ownGroups = pageGroups.filter((group) => group.pages.length === 1 && group.first.pageIndex === pageIndex);
+    if (ownGroups.length > 0) {
+      lines.push('| 번호 | 심각도 | 점검기 | 규칙 | KWCAG | 선택자 | 내용 |');
+      lines.push('|---:|---|---|---|---|---|---|');
+      for (const group of ownGroups) {
+        lines.push(`| ${formatIssueNumberRanges(group.pages[0].nos)} | ${formatIssueCells(group)} |`);
       }
       lines.push('');
-
-      if (page.issues && page.issues.length > 0) {
-        lines.push('| 번호 | 심각도 | 점검기 | 규칙 | KWCAG | 선택자 | 내용 |');
-        lines.push('|---:|---|---|---|---|---|---|');
-        for (const issue of page.issues) {
-          lines.push(
-            `| #${pageSeq++} | ${formatSeverity(issue.severity)} | \`${escapeCell(issue.auditor)}\` | \`${escapeCell(issue.ruleId)}\` | ${formatCodeList(issue.kwcag)} | ${issue.selector ? `\`${escapeCell(issue.selector)}\`` : '-'} | ${escapeCell(issue.message)} |`
-          );
-        }
-        lines.push('');
-      } else if (page.status === 'ok') {
-        lines.push('_이 페이지에서 검출된 이슈가 없습니다._', '');
-      }
+    } else if (page.status === 'ok' && repeatedNos.length === 0) {
+      lines.push('_이 페이지에서 검출된 이슈가 없습니다._', '');
     }
-  }
+  });
 
   return `${lines.join('\n').trimEnd()}\n`;
 }
