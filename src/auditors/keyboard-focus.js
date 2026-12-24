@@ -613,7 +613,36 @@ async function scanSkipNavWidths(page, widths = DEFAULT_SKIP_WIDTHS) {
   return { issues, results };
 }
 
-async function scanSelectArrowDown(page) {
+/**
+ * On macOS ArrowDown opens the option list instead of changing the value, so the change that
+ * the key causes on other systems is reproduced with events. Returns whether that was done.
+ */
+async function simulateSelectChange(page, sid) {
+  const state = await page.evaluate((k) => {
+    const el = document.querySelector(`select[data-kfa-sel="${k}"]`);
+    return {
+      pending: Boolean(el && document.activeElement === el && el.selectedIndex === el.__kfaOrigIdx && !el.__kfaKeyHandled),
+      open: Boolean(el && CSS.supports('selector(:open)') && el.matches(':open')),
+    };
+  }, sid);
+  if (state.open) await page.keyboard.press('Escape');
+  if (!state.pending) return false;
+
+  return page.evaluate((k) => {
+    const el = document.querySelector(`select[data-kfa-sel="${k}"]`);
+    if (!el) return false;
+    const next = Array.from(el.options).findIndex((option, i) => (
+      i > el.selectedIndex && !option.disabled && !option.hidden && !option.closest('optgroup[disabled]')
+    ));
+    if (next < 0) return false;
+    el.selectedIndex = next;
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }, sid);
+}
+
+async function scanSelectArrowDown(page, { platform = process.platform } = {}) {
   const issues = [];
   const selectIds = await page.evaluate(() => {
     const out = [];
@@ -656,6 +685,12 @@ async function scanSelectArrowDown(page) {
           };
         }
         el.focus();
+        el.__kfaOrigIdx = origIdx;
+        el.__kfaKeyHandled = false;
+        // A page that handles the key itself does not get the default value change.
+        window.addEventListener('keydown', (event) => {
+          if (event.target === el) el.__kfaKeyHandled = event.defaultPrevented;
+        }, { once: true });
         return {
           origIdx,
           blockedBefore,
@@ -666,6 +701,12 @@ async function scanSelectArrowDown(page) {
 
       await page.keyboard.press('ArrowDown');
       await page.waitForTimeout(120);
+
+      let simulated = false;
+      if (platform === 'darwin' && !navBlocked) {
+        simulated = await simulateSelectChange(page, sid);
+        if (simulated) await page.waitForTimeout(120);
+      }
 
       const after = await page.evaluate(({ k, blockedBefore }) => {
         const el = document.querySelector(`select[data-kfa-sel="${k}"]`);
@@ -688,7 +729,7 @@ async function scanSelectArrowDown(page) {
           severity: 'fail',
           category: 'keyboard',
           ruleId: 'select-arrow-focus-jump',
-          message: `<select> ArrowDown 입력 시 ${navBlocked || after.submitBlocked ? '의도치 않은 이동/제출이 발생했습니다.' : `초점이 이탈했습니다(현재: ${after.activeTag}).`}`,
+          message: `<select> ArrowDown 입력 시 ${navBlocked || after.submitBlocked ? '의도치 않은 이동/제출이 발생했습니다.' : `초점이 이탈했습니다(현재: ${after.activeTag}).`}${simulated ? ' (macOS에서는 방향키가 목록만 열므로 값 변경 이벤트로 재현)' : ''}`,
           path: before.path,
         });
       }

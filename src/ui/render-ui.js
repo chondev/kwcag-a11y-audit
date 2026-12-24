@@ -115,7 +115,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results', scenari
       gap: 12px;
     }
     header h1 { margin: 0; font-size: 1.4rem; line-height: 1.3; }
-    header p { margin: 4px 0 0; color: #cbd5e1; font-size: 0.9rem; }
+    header p { margin: 4px 0 0; color: #cbd5e1; font-size: 0.9rem; overflow-wrap: anywhere; }
     .badge-ver {
       display: inline-block;
       padding: 4px 10px;
@@ -131,6 +131,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results', scenari
       margin: 24px auto;
       padding: 0 20px 48px;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 20px;
     }
     .card {
@@ -237,6 +238,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results', scenari
       height: 24px;
       margin: 0;
       accent-color: var(--primary);
+      flex-shrink: 0;
     }
     .options-grid {
       display: grid;
@@ -374,6 +376,7 @@ function renderUiHtml({ version = '0.1.0', outputDir = './a11y-results', scenari
     .stat-card.info { border-color: var(--info-border); background: var(--info-bg); }
     .stat-card.info .stat-val { color: var(--info); }
     .table-wrap { width: 100%; overflow-x: auto; }
+    .table-wrap:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     caption {
       text-align: left;
@@ -580,7 +583,7 @@ ${scenariosEnabled ? SCENARIO_SECTION : ''}
         <h2 id="sec-history" style="border: 0; margin: 0; padding: 0;">3. 저장된 리포트 목록</h2>
         <button id="btn-refresh-reports" type="button" class="btn btn-secondary btn-sm">목록 새로고침</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="group" aria-label="저장된 리포트 목록 표">
         <table>
           <caption>출력 폴더에 저장된 최근 접근성 점검 리포트 목록</caption>
           <thead>
