@@ -2,6 +2,22 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
+## [Unreleased]
+
+### Added
+- 리포트에 화면 이름(`urls[].name`)을 주소와 함께 표시. JSON 페이지 결과에도 선택 항목 `name` 추가
+- axe가 판단하지 못한 글자의 픽셀 실측 결과(측정한 글자 수, 통과 여부)를 해당 `color-contrast` 이슈에 표시. JSON에는 `auditorMeta.contrast.axeTargets`로 추가하며, 이슈의 심각도는 `review`로 유지
+
+### Changed
+- HTML·Markdown 리포트에서 규칙·선택자·내용이 같은 이슈를 한 줄로 묶고 해당 화면 목록을 펼쳐 볼 수 있게 변경. JSON의 이슈 목록·건수와 기준선 비교는 그대로 유지
+
+### Fixed
+- 표시하지 않는 항목이 있을 때 리포트의 항목 번호가 건너뛰던 문제 수정
+- 오류 문구에 Playwright의 터미널 색상 코드가 섞여 나오던 문제 수정
+- 서버가 응답하지 않는 화면이 있으면 제한 시간이 지나도 점검이나 화면 탐색이 끝나지 않던 문제 수정
+- macOS에서 점검할 때 `<select>` 방향키 조작으로 생기는 이동·제출(`select-arrow-focus-jump`)을 찾지 못하던 문제 수정
+- 로컬 웹 UI의 긴 저장 경로와 리포트 목록 표가 모바일 화면 밖으로 넘치던 문제 수정
+
 ## [0.4.2] - 2026-12-23
 
 ### Changed
