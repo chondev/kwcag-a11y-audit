@@ -5,6 +5,7 @@ const path = require('node:path');
 const { STANDARDS, PROFILES } = require('../config/defaults');
 const { getRemediationGuide, VISUALLY_HIDDEN_SAMPLE } = require('./remediation-guides');
 const { buildClientPromptHelpersScript } = require('./agent-prompt');
+const { buildClientGroupHelpersScript, collectNumberedIssues, pageNameOf } = require('./issue-groups');
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -25,48 +26,8 @@ function safeJsonForScript(data) {
 }
 
 function collectAllIssues(suiteResult) {
-  const out = [];
-  let seq = 1;
-  for (const page of suiteResult.pages || []) {
-    for (const issue of page.issues || []) {
-      const item = {
-        no: seq++,
-        scope: 'page',
-        url: issue.url || page.url,
-        ...(page.scenario ? { scenario: page.scenario.name } : {}),
-        viewport: issue.viewport || page.viewport,
-        severity: issue.severity,
-        auditor: issue.auditor,
-        ruleId: issue.ruleId,
-        kwcag: issue.kwcag || [],
-        wcag: issue.wcag || [],
-        selector: issue.selector || '',
-        message: issue.message || '',
-        evidence: issue.evidence || null,
-      };
-      item.guide = getRemediationGuide(item);
-      out.push(item);
-    }
-  }
-  for (const issue of suiteResult.suiteIssues || []) {
-    const item = {
-      no: seq++,
-      scope: 'suite',
-      url: issue.url || '(전체 교차)',
-      viewport: issue.viewport || 'all',
-      severity: issue.severity,
-      auditor: issue.auditor,
-      ruleId: issue.ruleId,
-      kwcag: issue.kwcag || [],
-      wcag: issue.wcag || [],
-      selector: issue.selector || '',
-      message: issue.message || '',
-      evidence: issue.evidence || null,
-    };
-    item.guide = getRemediationGuide(item);
-    out.push(item);
-  }
-  return out;
+  return collectNumberedIssues(suiteResult)
+    .map((item) => ({ ...item, guide: getRemediationGuide(item) }));
 }
 
 const EXECUTION_LABELS = Object.freeze({
@@ -149,7 +110,7 @@ function formatHtml(suiteResult) {
     standard: meta.standard ? (STANDARDS[meta.standard]?.label || meta.standard) : null,
     profile: meta.profile ? (PROFILES[meta.profile]?.label || meta.profile) : null,
   };
-  const clientPromptHelpers = buildClientPromptHelpersScript();
+  const clientHelpers = `${buildClientPromptHelpersScript()}\n\n${buildClientGroupHelpersScript()}`;
 
   const baselineDiff = suiteResult.baselineDiff || null;
   const baselineSection = baselineDiff
@@ -189,7 +150,7 @@ function formatHtml(suiteResult) {
     .map((p) => (
       `<tr>`
       + `<td>${escapeHtml(formatViewport(p.viewport))}</td>`
-      + `<td>${p.scenario ? `${escapeHtml(p.scenario.name)}<br>` : ''}${renderUrlHtml(p.url)}</td>`
+      + `<td>${pageNameOf(p) ? `${escapeHtml(pageNameOf(p))}<br>` : ''}${renderUrlHtml(p.url)}</td>`
       + `<td>${escapeHtml(p.title || '-')}</td>`
       + `<td><span class="badge badge-${p.status === 'ok' ? 'ok' : 'defect'}">${p.status === 'ok' ? '정상' : '오류'}</span>${p.error ? `<br>${escapeHtml(p.error)}` : ''}</td>`
       + `<td class="num">${p.counts?.defect ?? 0}</td>`
@@ -199,6 +160,9 @@ function formatHtml(suiteResult) {
       + `</tr>`
     ))
     .join('\n');
+
+  const sections = ['summary', ...(preflightRows ? ['preflight'] : []), 'breakdown', 'issues', 'pages'];
+  const sectionNo = (id) => sections.indexOf(id) + 1;
 
   const auditorOptions = auditorList
     .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
@@ -397,6 +361,11 @@ function formatHtml(suiteResult) {
     .btn-toolbar.btn-prompt:hover:not(:disabled) { background: #1e40af; }
     .btn-toolbar.copied { background: #166534; border-color: #166534; color: #ffffff; }
     .hidden { display: none !important; }
+    .page-list > summary { cursor: pointer; min-height: 24px; color: #1e40af; font-weight: 600; }
+    .page-list > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .page-list ul { margin: 4px 0 8px; padding-left: 18px; }
+    .page-list li { margin-bottom: 6px; }
+    .contrast-check { margin-top: 4px; font-size: 0.85rem; font-weight: 600; }
     .msg-wrap { min-width: 0; flex: 1 1 auto; }
     .guide-box {
       margin-top: 8px;
@@ -549,7 +518,7 @@ function formatHtml(suiteResult) {
   </header>
   <main id="main-content" tabindex="-1">
     <section aria-labelledby="sec-summary">
-      <h2 id="sec-summary">1. 점검 요약</h2>
+      <h2 id="sec-summary">${sectionNo('summary')}. 점검 요약</h2>
       <div class="cards">
         <div class="card"><div class="card-label">점검 페이지 (정상 / 전체)</div><div class="card-value">${summary.pagesOk ?? 0} / ${summary.pagesTotal ?? 0}</div></div>
         <div class="card card-defect"><div class="card-label">확정 결함 (defect)</div><div class="card-value">${summary.defect ?? 0}</div></div>
@@ -563,7 +532,7 @@ function formatHtml(suiteResult) {
 
     ${preflightRows ? `
     <section aria-labelledby="sec-preflight">
-      <h2 id="sec-preflight">2. 사전 점검 안내</h2>
+      <h2 id="sec-preflight">${sectionNo('preflight')}. 사전 점검 안내</h2>
       <div class="table-wrap">
         <table>
           <caption>사전 점검에서 제외되거나 건너뛴 점검기 목록</caption>
@@ -574,7 +543,7 @@ function formatHtml(suiteResult) {
     </section>` : ''}
 
     <section aria-labelledby="sec-breakdown">
-      <h2 id="sec-breakdown">3. 항목별 집계</h2>
+      <h2 id="sec-breakdown">${sectionNo('breakdown')}. 항목별 집계</h2>
       <div class="grid-2">
         <div class="table-wrap">
           <table>
@@ -594,7 +563,7 @@ function formatHtml(suiteResult) {
     </section>
 
     <section aria-labelledby="sec-issues">
-      <h2 id="sec-issues">4. 이슈 상세 탐색</h2>
+      <h2 id="sec-issues">${sectionNo('issues')}. 이슈 상세 탐색</h2>
       <div class="filters">
         <div class="filter-field">
           <label for="f-severity">심각도</label>
@@ -621,7 +590,7 @@ function formatHtml(suiteResult) {
         </div>
         <div class="filter-field">
           <label for="f-query">검색</label>
-          <input id="f-query" type="search" placeholder="#번호, URL, 규칙 ID, 선택자, 내용 검색...">
+          <input id="f-query" type="search" placeholder="#번호, 화면 이름, URL, 규칙 ID, 선택자, 내용 검색...">
         </div>
       </div>
       <div class="issue-toolbar">
@@ -645,7 +614,7 @@ function formatHtml(suiteResult) {
               <th scope="col">규칙</th>
               <th scope="col">KWCAG</th>
               <th scope="col">뷰포트</th>
-              <th scope="col">URL / 선택자</th>
+              <th scope="col">화면 / 선택자</th>
               <th scope="col">내용</th>
             </tr>
           </thead>
@@ -655,14 +624,14 @@ function formatHtml(suiteResult) {
     </section>
 
     <section aria-labelledby="sec-pages">
-      <h2 id="sec-pages">5. 점검 페이지 목록</h2>
+      <h2 id="sec-pages">${sectionNo('pages')}. 점검 페이지 목록</h2>
       <div class="table-wrap">
         <table>
           <caption>점검 대상 페이지별 실행 결과 및 요약</caption>
           <thead>
             <tr>
               <th scope="col">뷰포트</th>
-              <th scope="col">URL</th>
+              <th scope="col">화면 / URL</th>
               <th scope="col">문서 제목</th>
               <th scope="col">상태</th>
               <th scope="col" class="num">확정 결함</th>
@@ -681,7 +650,7 @@ function formatHtml(suiteResult) {
   <script id="audit-meta" type="application/json">${safeJsonForScript(reportPromptMeta)}</script>
   <script>
     (function () {
-      ${clientPromptHelpers}
+      ${clientHelpers}
 
       const dataEl = document.getElementById('audit-data');
       const metaEl = document.getElementById('audit-meta');
@@ -701,6 +670,7 @@ function formatHtml(suiteResult) {
       const issueByNo = new Map();
       const selectedNos = new Set();
       let lastFiltered = [];
+      let lastGroups = [];
       issues.forEach((item) => { issueByNo.set(String(item.no), item); });
 
       function esc(v) {
@@ -719,11 +689,41 @@ function formatHtml(suiteResult) {
           + safe + '<span class="visually-hidden"> (새 창 열림)</span></a>';
       }
 
-      function renderGuide(item) {
+      function groupLabel(group) {
+        const rest = group.items.length - 1;
+        return '#' + group.first.no + (rest > 0 ? ' 외 ' + rest + '건' : '');
+      }
+
+      function groupNos(group) {
+        return group.items.map((item) => item.no).join(',');
+      }
+
+      function renderPage(page) {
+        return (page.name ? '<div>' + esc(page.name) + '</div>' : '') + '<div>' + renderUrl(page.url) + '</div>';
+      }
+
+      function renderPages(group) {
+        if (group.pages.length === 1) return renderPage(group.pages[0]);
+        const hasViewports = new Set(group.pages.map((page) => page.viewport)).size > 1;
+        return '<details class="page-list"><summary>' + group.pages.length + '개 화면에서 반복 · 목록 보기</summary><ul>'
+          + group.pages.map((page) => {
+            const check = formatContrastChecks([page.contrastCheck]);
+            return '<li><strong>' + esc(formatIssueNumberRanges(page.nos)) + '</strong>'
+              + (hasViewports ? ' <code>' + esc(page.viewport) + '</code>' : '')
+              + renderPage(page)
+              + (check ? '<div>' + esc(check) + '</div>' : '')
+              + '</li>';
+          }).join('')
+          + '</ul></details>';
+      }
+
+      function renderGuide(group) {
+        const item = group.first;
+        const label = groupLabel(group);
         const g = item.guide;
         if (!g || !g.after) {
           return '<div class="guide-fallback-actions">'
-            + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 프롬프트 복사">AI 프롬프트 복사</button>'
+            + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 ' + esc(label) + ' AI 프롬프트 복사">AI 프롬프트 복사</button>'
             + '</div>';
         }
         let panels = '';
@@ -737,8 +737,8 @@ function formatHtml(suiteResult) {
           + '<div class="code-head">'
           + '<span>수정 후 (권장 예시)</span>'
           + '<div class="code-actions">'
-          + '<button type="button" class="btn-copy" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' 권장 예시 코드 복사">코드 복사</button>'
-          + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' AI 프롬프트 복사">AI 프롬프트 복사</button>'
+          + '<button type="button" class="btn-copy" data-issue-no="' + esc(item.no) + '" aria-label="이슈 ' + esc(label) + ' 권장 예시 코드 복사">코드 복사</button>'
+          + '<button type="button" class="btn-copy-prompt" data-issue-no="' + esc(item.no) + '" aria-label="이슈 ' + esc(label) + ' AI 프롬프트 복사">AI 프롬프트 복사</button>'
           + '</div>'
           + '</div>'
           + '<pre><code>' + esc(g.after) + '</code></pre>'
@@ -785,6 +785,7 @@ function formatHtml(suiteResult) {
         const selCount = selectedNos.size;
         const filtCount = lastFiltered.length;
         countEl.textContent = '전체 ' + issues.length + '건 중 ' + filtCount + '건 표시'
+          + (lastGroups.length < filtCount ? (' · 같은 문제를 묶어 ' + lastGroups.length + '줄') : '')
           + (selCount > 0 ? (' · ' + selCount + '건 선택됨') : '');
 
         if (selCount > 0) {
@@ -812,12 +813,22 @@ function formatHtml(suiteResult) {
         }
       }
 
+      function syncRowChecks() {
+        tbody.querySelectorAll('.issue-select').forEach(function (cb) {
+          const nos = cb.getAttribute('data-issue-nos').split(',');
+          const count = nos.filter((no) => selectedNos.has(no)).length;
+          cb.checked = count === nos.length;
+          cb.indeterminate = count > 0 && count < nos.length;
+        });
+      }
+
       tbody.addEventListener('change', function (ev) {
         const cb = ev.target && ev.target.closest ? ev.target.closest('.issue-select') : null;
         if (!cb) return;
-        const no = cb.getAttribute('data-issue-no');
-        if (cb.checked) selectedNos.add(no);
-        else selectedNos.delete(no);
+        cb.getAttribute('data-issue-nos').split(',').forEach(function (no) {
+          if (cb.checked) selectedNos.add(no);
+          else selectedNos.delete(no);
+        });
         updateToolbarState();
       });
 
@@ -829,18 +840,14 @@ function formatHtml(suiteResult) {
             if (check) selectedNos.add(no);
             else selectedNos.delete(no);
           }
-          tbody.querySelectorAll('.issue-select').forEach(function (cb) {
-            cb.checked = check;
-          });
+          syncRowChecks();
           updateToolbarState();
         });
       }
 
       clearSelBtn.addEventListener('click', function () {
         selectedNos.clear();
-        tbody.querySelectorAll('.issue-select').forEach(function (cb) {
-          cb.checked = false;
-        });
+        syncRowChecks();
         updateToolbarState();
       });
 
@@ -869,9 +876,12 @@ function formatHtml(suiteResult) {
         const promptBtn = ev.target && ev.target.closest ? ev.target.closest('.btn-copy-prompt') : null;
         if (promptBtn) {
           const no = promptBtn.getAttribute('data-issue-no');
-          const item = issueByNo.get(no);
-          if (!item) return;
-          const promptText = buildSingleIssuePrompt(item, reportMeta);
+          const group = lastGroups.find((g) => String(g.first.no) === no);
+          if (!group) return;
+          const promptText = buildSingleIssuePrompt(Object.assign({}, group.first, {
+            pages: group.pages,
+            contrastNote: formatContrastChecks(group.pages.map((page) => page.contrastCheck)),
+          }), reportMeta);
           const copied = await copyCode(promptText);
           if (copied) {
             promptBtn.textContent = '프롬프트 복사됨 ✓';
@@ -956,7 +966,7 @@ function formatHtml(suiteResult) {
             if (new RegExp('^#[0-9]+$').test(q)) {
               if (('#' + item.no) !== q) return false;
             } else {
-              const hay = ['#' + item.no, item.scenario || '', item.url, item.ruleId, item.selector, item.message, (item.kwcag || []).join(' ')].join(' ').toLowerCase();
+              const hay = ['#' + item.no, item.pageName, item.url, item.ruleId, item.selector, item.message, (item.kwcag || []).join(' ')].join(' ').toLowerCase();
               if (!hay.includes(q)) return false;
             }
           }
@@ -964,30 +974,36 @@ function formatHtml(suiteResult) {
         });
 
         lastFiltered = filtered;
+        lastGroups = groupRepeatedIssues(filtered);
         if (filtered.length === 0) {
           tbody.innerHTML = '<tr><td class="empty-row" colspan="9">조건에 맞는 이슈가 없습니다.</td></tr>';
           updateToolbarState();
           updateScrollAreas();
           return;
         }
-        tbody.innerHTML = filtered.map((item) => {
+        tbody.innerHTML = lastGroups.map((group) => {
+          const item = group.first;
           const kw = (item.kwcag || []).map((c) => '<code>' + esc(c) + '</code>').join(' ') || '-';
-          const target = '<div class="msg-wrap">' + (item.scenario ? '<div>' + esc(item.scenario) + '</div>' : '') + '<div>' + renderUrl(item.url) + '</div>' + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '') + '</div>';
+          const target = '<div class="msg-wrap">' + renderPages(group) + (item.selector ? '<div><code>' + esc(item.selector) + '</code></div>' : '') + '</div>';
           const label = sevLabels[item.severity] || item.severity;
-          const content = '<div class="msg-wrap"><div>' + esc(item.message) + '</div>' + renderGuide(item) + '</div>';
-          const checkedAttr = selectedNos.has(String(item.no)) ? ' checked' : '';
+          const check = formatContrastChecks(group.pages.map((page) => page.contrastCheck));
+          const viewports = Array.from(new Set(group.pages.map((page) => page.viewport)));
+          const content = '<div class="msg-wrap"><div>' + esc(item.message) + '</div>'
+            + (check ? '<div class="contrast-check">' + esc(check) + '</div>' : '')
+            + renderGuide(group) + '</div>';
           return '<tr>'
-            + '<td class="sel-col" data-label="선택"><input type="checkbox" class="issue-select" data-issue-no="' + esc(item.no) + '" aria-label="이슈 #' + esc(item.no) + ' 선택"' + checkedAttr + '></td>'
-            + '<td class="num" data-label="번호"><strong>#' + esc(item.no) + '</strong></td>'
+            + '<td class="sel-col" data-label="선택"><input type="checkbox" class="issue-select" data-issue-nos="' + esc(groupNos(group)) + '" aria-label="이슈 ' + esc(groupLabel(group)) + ' 선택"></td>'
+            + '<td class="num" data-label="번호"><strong>' + esc(groupLabel(group)) + '</strong></td>'
             + '<td data-label="심각도"><span class="badge badge-' + esc(item.severity) + '">' + esc(label) + '</span></td>'
             + '<td data-label="점검기"><code>' + esc(item.auditor) + '</code></td>'
             + '<td data-label="규칙"><code>' + esc(item.ruleId) + '</code></td>'
             + '<td data-label="KWCAG">' + kw + '</td>'
-            + '<td data-label="뷰포트"><code>' + esc(item.viewport) + '</code></td>'
+            + '<td data-label="뷰포트">' + viewports.map((v) => '<code>' + esc(v) + '</code>').join('<br>') + '</td>'
             + '<td data-label="대상">' + target + '</td>'
             + '<td data-label="내용">' + content + '</td>'
             + '</tr>';
         }).join('');
+        syncRowChecks();
         updateToolbarState();
         updateScrollAreas();
       }

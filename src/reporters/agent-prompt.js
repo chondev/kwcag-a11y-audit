@@ -81,11 +81,20 @@ function buildSingleIssuePrompt(issue, meta) {
   if (issue.no != null) lines.push('- 이슈 번호: #' + issue.no);
   lines.push('- 기준: KWCAG 2.2 [' + kwcag + '] / WCAG [' + wcag + '] (' + sevLabel + ')');
   if (meta && meta.standard) lines.push('- 점검 규격: ' + meta.standard);
-  lines.push('- 대상 URL: ' + (issue.url || '-') + ' (' + (issue.viewport || '-') + ')');
+  const pages = Array.isArray(issue.pages) ? issue.pages : [];
+  if (pages.length > 1) {
+    lines.push('- 같은 문제가 반복된 화면 (' + pages.length + '개):');
+    pages.forEach((page) => {
+      lines.push('  - ' + (page.name ? page.name + ': ' : '') + page.url + ' (' + page.viewport + ')');
+    });
+  } else {
+    lines.push('- 대상 URL: ' + (issue.url || '-') + ' (' + (issue.viewport || '-') + ')');
+  }
   lines.push('- 규칙 / 점검기: ' + (issue.ruleId || '-') + ' (' + (issue.auditor || '-') + ')');
   if (issue.selector) lines.push('- 위치 / 선택자: ' + issue.selector);
   lines.push('- 검출 내용: ' + (issue.message || '-'));
   if (evText) lines.push('- 근거(Evidence): ' + evText);
+  if (issue.contrastNote) lines.push('- ' + issue.contrastNote);
 
   if (guide && guide.summary) {
     lines.push('');

@@ -3,12 +3,12 @@
 const { authenticate, detectLoggedOut } = require('../auth');
 const { launchBrowserSession, installReadOnlyGuard, trackMainDocument } = require('./browser');
 const { createPageResult } = require('./schema');
+const { errorText } = require('./error-text');
 const { isAllowedHost, resolveValues, describeStep } = require('../config/scenarios');
 
 const POLL_MS = 50;
 const ACTION_SETTLE_MS = 150;
 
-const errorText = (error) => (error instanceof Error ? error.message : String(error));
 const pathOf = (url) => {
   try {
     return new URL(url).pathname;
