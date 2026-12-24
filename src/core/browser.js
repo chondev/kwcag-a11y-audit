@@ -129,6 +129,19 @@ async function forwardGrantedWrite(route, { isNavigationAllowed, timeoutMs }) {
   return null;
 }
 
+/** Cancels navigations that still wait for a response, keeping the current documents. */
+async function stopPendingNavigations(context) {
+  await Promise.all(context.pages().map(async (page) => {
+    try {
+      const client = await context.newCDPSession(page);
+      await client.send('Page.stopLoading');
+      await client.detach();
+    } catch (_) {
+      // The page is already closed.
+    }
+  }));
+}
+
 async function installReadOnlyGuard(page, {
   mode = 'strict',
   allowPostUrlPatterns = [],
@@ -224,6 +237,8 @@ async function installReadOnlyGuard(page, {
     async disable() {
       if (!active) return;
       active = false;
+      // Removing the route never finishes while a navigation waits for a server that does not answer.
+      await stopPendingNavigations(context);
       await context.unroute('**/*', routeHandler).catch(() => {});
     },
   };
