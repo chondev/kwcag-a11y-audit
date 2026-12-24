@@ -2,7 +2,7 @@
 
 이 프로젝트의 주요 변경 사항은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며, 버전은 [Semantic Versioning](https://semver.org/lang/ko/) 기준으로 관리합니다.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-24
 
 ### Added
 - 리포트에 화면 이름(`urls[].name`)을 주소와 함께 표시. JSON 페이지 결과에도 선택 항목 `name` 추가
